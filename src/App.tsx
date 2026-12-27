@@ -131,6 +131,14 @@ const restHeaders = {
 const formatoARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
+const limpiarClave = (txt: string) =>
+  txt
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .toLowerCase();
+
 const quitarFondoImagen = async (src: string, tolerancia: number): Promise<string> => {
   return new Promise((resolve) => {
     const img = new Image();
@@ -190,7 +198,6 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
   });
 };
 
-// Coordenadas normalizadas del torso (costura a costura, sin mangas) en un viewBox 360 x H
 function SiluetaRemera({
   silueta,
   colorHex,
@@ -209,7 +216,6 @@ function SiluetaRemera({
   const ratio = Math.max(0.85, Math.min(1.45, (largoCm || 74) / Math.max(40, anchoCm || 54)));
   const vbH = Math.round(285 * ratio);
 
-  // Torso centrado entre x=90 y x=270 (ancho torso = 180 unidades)
   const torsoLeft = 90;
   const torsoRight = 270;
   const mangaExt = silueta === 'oversize' ? 20 : silueta === 'baby' ? 54 : 36;
@@ -255,7 +261,6 @@ function SiluetaRemera({
       <path d={pathD} fill={colorHex} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
       <path d={pathD} fill={`url(#${gradId})`} pointerEvents="none" />
 
-      {/* Guía sutil de costura a costura (torso) */}
       <line
         x1={torsoLeft}
         y1={axilaY}
@@ -316,7 +321,7 @@ export default function App() {
   const [verGuiaTalles, setVerGuiaTalles] = useState(false);
 
   const visorRef = useRef<HTMLDivElement | null>(null);
-  const [visorBox, setVisorBox] = useState({ width: 420, height: 360 });
+  const [visorBox, setVisorBox] = useState({ width: 440, height: 420 });
 
   const [mostrarAdmin, setMostrarAdmin] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin'
@@ -341,12 +346,16 @@ export default function App() {
 
   const [nuevaSubGrupo, setNuevaSubGrupo] = useState<GrupoEstampa>('Semitono');
   const [nuevaSubNombre, setNuevaSubNombre] = useState('');
+
+  // Form alta / edición de variante (con lápiz)
+  const [editVarId, setEditVarId] = useState<string | null>(null);
   const [varEstilo, setVarEstilo] = useState('Oversize');
   const [varTalle, setVarTalle] = useState('XL');
   const [varSilueta, setVarSilueta] = useState<SiluetaBase>('oversize');
   const [varAncho, setVarAncho] = useState('62');
   const [varLargo, setVarLargo] = useState('73');
   const [varPrecio, setVarPrecio] = useState('18000');
+
   const [colorNuevoNombre, setColorNuevoNombre] = useState('');
   const [colorNuevoHex, setColorNuevoHex] = useState('#f59e0b');
 
@@ -402,7 +411,7 @@ export default function App() {
   useEffect(() => {
     const el = visorRef.current;
     if (!el) return;
-    const update = () => setVisorBox({ width: el.clientWidth || 420, height: el.clientHeight || 360 });
+    const update = () => setVisorBox({ width: el.clientWidth || 440, height: el.clientHeight || 420 });
     update();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(update);
@@ -472,7 +481,6 @@ export default function App() {
     img.src = imagenVisor;
   }, [imagenVisor]);
 
-  // Límites reales del torso (costura a costura, sin mangas)
   const torsoAnchoCm = Math.max(25, varianteActual.ancho_cm);
   const torsoLargoCm = Math.max(30, varianteActual.largo_cm);
   const maxAnchoEstampaCm = Math.max(14, torsoAnchoCm - 2);
@@ -484,11 +492,12 @@ export default function App() {
     Math.max(8, bloquearProporcion ? anchoRealCm * ratioImg : altoEstampaCm)
   );
 
-  // El dibujo completo con mangas ocupa ~1.56x el ancho del torso
   const factorMangaTotal = varianteActual.silueta === 'oversize' ? 1.66 : 1.54;
-  const escalaW = (visorBox.width * 0.88) / (torsoAnchoCm * factorMangaTotal);
-  const escalaH = (visorBox.height * 0.84) / torsoLargoCm;
-  const pxPorCm = Math.max(1.8, Math.min(escalaW, escalaH));
+  const availW = Math.max(240, visorBox.width - 32);
+  const availH = Math.max(300, visorBox.height - 68);
+  const escalaW = availW / (torsoAnchoCm * factorMangaTotal);
+  const escalaH = availH / torsoLargoCm;
+  const pxPorCm = Math.max(1.5, Math.min(escalaW, escalaH));
 
   const torsoAnchoPx = Math.round(torsoAnchoCm * pxPorCm);
   const remeraAnchoPx = Math.round(torsoAnchoPx * factorMangaTotal);
@@ -535,7 +544,9 @@ export default function App() {
     setMensajeAdmin('Subiendo imagen...');
     try {
       const ext = file.name.split('.').pop() || 'png';
-      const fileName = `${prefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const safePrefijo = limpiarClave(prefijo) || 'foto';
+      const safeExt = limpiarClave(ext) || 'png';
+      const fileName = `${safePrefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${safeExt}`;
       const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${fileName}`, {
         method: 'POST',
         headers: {
@@ -588,13 +599,44 @@ export default function App() {
     setMensajeAdmin(res.ok ? 'Foto de remera guardada.' : 'Error al guardar foto de estilo.');
   };
 
-  const agregarVariante = async (e: React.FormEvent) => {
+  const guardarOAgregarVariante = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!varEstilo.trim() || !varTalle.trim()) return;
+    const nuevoEstilo = varEstilo.trim();
+    const nuevoTalle = varTalle.trim();
+    if (!nuevoEstilo || !nuevoTalle) return;
+
+    if (editVarId) {
+      const previa = variantes.find((v) => v.id === editVarId);
+      const actualizada = variantes.map((v) =>
+        v.id === editVarId
+          ? {
+              ...v,
+              estilo: nuevoEstilo,
+              talle: nuevoTalle,
+              silueta: varSilueta,
+              ancho_cm: Number(varAncho) || 54,
+              largo_cm: Number(varLargo) || 72,
+              precio_remera: Number(varPrecio) || 0,
+            }
+          : v
+      );
+      await guardarVariantes(actualizada);
+
+      // Si cambió el nombre del estilo y tenía foto cargada, la movemos al nuevo nombre
+      if (previa && previa.estilo !== nuevoEstilo && fotosEstilos[previa.estilo] && !fotosEstilos[nuevoEstilo]) {
+        const nextFotos = { ...fotosEstilos, [nuevoEstilo]: fotosEstilos[previa.estilo] };
+        delete nextFotos[previa.estilo];
+        await guardarFotosEstilos(nextFotos);
+      }
+      setEditVarId(null);
+      setVarTalle('');
+      return;
+    }
+
     const nueva: VarianteRemera = {
       id: `var-${Date.now()}`,
-      estilo: varEstilo.trim(),
-      talle: varTalle.trim(),
+      estilo: nuevoEstilo,
+      talle: nuevoTalle,
       silueta: varSilueta,
       ancho_cm: Number(varAncho) || 54,
       largo_cm: Number(varLargo) || 72,
@@ -602,6 +644,17 @@ export default function App() {
     };
     setVarTalle('');
     await guardarVariantes([...variantes, nueva]);
+  };
+
+  const cargarVarianteParaEditar = (v: VarianteRemera) => {
+    setEditVarId(v.id);
+    setVarEstilo(v.estilo);
+    setVarTalle(v.talle);
+    setVarSilueta(v.silueta);
+    setVarAncho(String(v.ancho_cm));
+    setVarLargo(String(v.largo_cm));
+    setVarPrecio(String(v.precio_remera));
+    setMensajeAdmin(`Editando: ${v.estilo} · ${v.talle}`);
   };
 
   const actualizarCampoVariante = async (
@@ -867,7 +920,7 @@ export default function App() {
               {adminTab === 'estilos' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo (opcional, blanca lisa PNG/JPG)</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo (opcional, blanca lisa PNG/JPG/WEBP)</h2>
                     <div style={{ display: 'grid', gap: 8 }}>
                       {estilosDisponibles.map((est) => (
                         <div key={est} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10 }}>
@@ -876,7 +929,7 @@ export default function App() {
                             {fotosEstilos[est] && <img src={fotosEstilos[est]} alt={est} style={{ width: 42, height: 48, objectFit: 'contain', background: '#e2e8f0', borderRadius: 6 }} />}
                             <label style={{ padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
                               {fotosEstilos[est] ? 'Cambiar foto' : 'Subir foto'}
-                              <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, `estilo-${est.replace(/\s+/g, '-')}`); if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url }); } }} />
+                              <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, `estilo-${est}`); if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url }); } }} />
                             </label>
                             {fotosEstilos[est] && (
                               <button type="button" onClick={() => { const next = { ...fotosEstilos }; delete next[est]; guardarFotosEstilos(next); }} style={btnRojo}>Quitar</button>
@@ -906,8 +959,25 @@ export default function App() {
                     </div>
                   </form>
 
-                  <form onSubmit={agregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Estilos y talles (medida de torso: costura a costura)</h2>
+                  <form onSubmit={guardarOAgregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <h2 style={{ margin: 0, fontSize: 17 }}>
+                        {editVarId ? 'Editando estilo / talle' : 'Estilos y talles (medida de torso: costura a costura)'}
+                      </h2>
+                      {editVarId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditVarId(null);
+                            setVarTalle('');
+                            setMensajeAdmin('');
+                          }}
+                          style={{ ...btnSecundario, padding: '5px 10px', fontSize: 12 }}
+                        >
+                          Cancelar edición
+                        </button>
+                      )}
+                    </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                       <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo (ej: Oversize)" style={inputDark} />
                       <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle (ej: XXL / 3XL)" style={inputDark} />
@@ -922,16 +992,28 @@ export default function App() {
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
                       <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio remera $" style={inputDark} />
                     </div>
-                    <button type="submit" style={btnVerde}>Agregar estilo / talle</button>
+                    <button type="submit" style={btnVerde}>
+                      {editVarId ? 'Guardar cambios del talle' : 'Agregar estilo / talle'}
+                    </button>
 
                     <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
                       {variantes.map((v) => (
-                        <div key={v.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
+                        <div key={v.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', background: editVarId === v.id ? '#1e3a8a' : '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
                           <strong>{v.estilo} · {v.talle}</strong>
                           <label style={{ fontSize: 12 }}>Torso: <input type="number" value={v.ancho_cm} onChange={(e) => actualizarCampoVariante(v.id, 'ancho_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
                           <label style={{ fontSize: 12 }}>Largo: <input type="number" value={v.largo_cm} onChange={(e) => actualizarCampoVariante(v.id, 'largo_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
                           <label style={{ fontSize: 12 }}>Precio $: <input type="number" value={v.precio_remera} onChange={(e) => actualizarCampoVariante(v.id, 'precio_remera', Number(e.target.value) || 0)} style={{ width: 86, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /></label>
-                          <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              title="Editar nombre, talle, medidas o precio"
+                              onClick={() => cargarVarianteParaEditar(v)}
+                              style={{ ...btnAzul, padding: '6px 10px', fontWeight: 800 }}
+                            >
+                              ✏️ Editar
+                            </button>
+                            <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1166,14 +1248,14 @@ export default function App() {
               <div
                 ref={visorRef}
                 style={{
-                  height: 360,
+                  minHeight: 420,
                   borderRadius: 14,
                   background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)',
                   position: 'relative',
                   overflow: 'hidden',
                   display: 'grid',
                   placeItems: 'center',
-                  padding: '12px 12px 42px',
+                  padding: '16px 14px 48px',
                 }}
               >
                 <div
@@ -1182,8 +1264,6 @@ export default function App() {
                     height: `${remeraLargoPx}px`,
                     position: 'relative',
                     transition: 'width 0.12s ease, height 0.12s ease',
-                    display: 'grid',
-                    placeItems: 'center',
                   }}
                 >
                   {fotoEstiloActual ? (
@@ -1217,16 +1297,15 @@ export default function App() {
                     />
                   )}
 
-                  {/* Caja de referencia del torso (costura a costura) */}
                   <div
                     style={{
-                      position: 'relative',
+                      position: 'absolute',
+                      top: 0,
+                      bottom: 0,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
                       width: `${torsoAnchoPx}px`,
-                      height: '100%',
-                      marginTop: `-${remeraLargoPx}px`,
                       pointerEvents: 'none',
-                      display: 'grid',
-                      placeItems: 'center',
                     }}
                   >
                     {imagenVisor && (
