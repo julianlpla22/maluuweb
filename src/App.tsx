@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 type Categoria = 'Todos' | 'Bebés' | 'Niños' | 'Damas' | 'Adultos';
+type SeccionPrincipal = 'Tienda' | 'Estampas';
+type TipoEstampa = 'Todas' | 'Semitono' | 'Entera';
 
 interface Producto {
   id: string;
@@ -13,12 +15,18 @@ interface Producto {
   created_at?: string;
 }
 
+interface Estampa {
+  id: string;
+  titulo: string;
+  tipo: 'Semitono' | 'Entera';
+  imagen_url: string;
+  precio_base: number;
+}
+
 const SUPABASE_URL = 'https://ntyzwxqycacpadvhtacl.supabase.co';
 const SUPABASE_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im50eXp3eHF5Y2FjcGFkdmh0YWNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzODc2MDksImV4cCI6MjExMzk2MzYwOX0.EUjeB2kf4zDhIfEaSgWAtq649Qx13IMvDCFrvIdyn1Y';
 const STORAGE_BUCKET = 'fotos-malu';
-
-// Cambiá esta clave por la que prefieras
 const ADMIN_PASS = 'malu2026';
 
 const LOGO_SRC = '/logo-malu.png';
@@ -29,11 +37,77 @@ const MAPS_URL =
   'https://www.google.com/maps/search/?api=1&query=Calle+8+774+La+Plata+Buenos+Aires+Argentina';
 
 const CATEGORIAS: Categoria[] = ['Todos', 'Bebés', 'Niños', 'Damas', 'Adultos'];
-const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = [
-  'Bebés',
-  'Niños',
-  'Damas',
-  'Adultos',
+const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = ['Bebés', 'Niños', 'Damas', 'Adultos'];
+
+const COLORES_REMERA = [
+  { nombre: 'Negro', hex: '#111827' },
+  { nombre: 'Blanco', hex: '#f8fafc' },
+  { nombre: 'Gris melange', hex: '#9ca3af' },
+  { nombre: 'Azul marino', hex: '#1e3a8a' },
+  { nombre: 'Rojo', hex: '#dc2626' },
+  { nombre: 'Verde', hex: '#16a34a' },
+];
+
+const TALLES = ['2', '4', '6', '8', '10', '12', '14', 'S', 'M', 'L', 'XL', 'XXL'];
+
+const MEDIDAS_ESTAMPA = [
+  { label: 'Pecho (10 × 10 cm)', extra: 0 },
+  { label: 'A4 (21 × 29 cm)', extra: 3500 },
+  { label: 'Frente / Espalda grande (28 × 40 cm)', extra: 6500 },
+];
+
+const ESTAMPAS_DEMO: Estampa[] = [
+  {
+    id: 'est-demo-1',
+    titulo: 'Dino cómic semitono',
+    tipo: 'Semitono',
+    imagen_url: '',
+    precio_base: 16000,
+  },
+  {
+    id: 'est-demo-2',
+    titulo: 'Calavera retro entera',
+    tipo: 'Entera',
+    imagen_url: '',
+    precio_base: 17500,
+  },
+  {
+    id: 'est-demo-3',
+    titulo: 'Fútbol clásico semitono',
+    tipo: 'Semitono',
+    imagen_url: '',
+    precio_base: 16000,
+  },
+];
+
+const PRODUCTOS_DEMO: Producto[] = [
+  {
+    id: 'demo-1',
+    nombre: 'Body personalizado',
+    categoria: 'Bebés',
+    descripcion: 'Algodón suave con estampa a elección.',
+    badge: 'Más pedido',
+  },
+  {
+    id: 'demo-2',
+    nombre: 'Remera infantil personalizada',
+    categoria: 'Niños',
+    descripcion: 'Cómics, series, fútbol o la idea que quieras.',
+    badge: 'Personalizable',
+  },
+  {
+    id: 'demo-3',
+    nombre: 'Remera de dama personalizada',
+    categoria: 'Damas',
+    descripcion: 'Corte cómodo y estampas exclusivas a pedido.',
+  },
+  {
+    id: 'demo-4',
+    nombre: 'Remera adulto personalizada',
+    categoria: 'Adultos',
+    descripcion: 'Estampas en DTF sobre algodón de calidad.',
+    badge: 'A medida',
+  },
 ];
 
 const waLink = (texto: string) =>
@@ -45,50 +119,40 @@ const restHeaders = {
   'Content-Type': 'application/json',
 };
 
-const PRODUCTOS_DEMO: Producto[] = [
-  {
-    id: 'demo-1',
-    nombre: 'Body personalizado',
-    categoria: 'Bebés',
-    descripcion: 'Algodón suave con estampa a elección (nombre, personaje o fecha especial).',
-    badge: 'Más pedido',
-  },
-  {
-    id: 'demo-2',
-    nombre: 'Remera infantil personalizada',
-    categoria: 'Niños',
-    descripcion: 'Cómics, series, fútbol, juegos o la idea que quieras.',
-    badge: 'Personalizable',
-  },
-  {
-    id: 'demo-3',
-    nombre: 'Remera de dama personalizada',
-    categoria: 'Damas',
-    descripcion: 'Corte cómodo, múltiples talles y estampas exclusivas a pedido.',
-  },
-  {
-    id: 'demo-4',
-    nombre: 'Remera adulto personalizada',
-    categoria: 'Adultos',
-    descripcion: 'Estampas en DTF / alta definición sobre algodón de excelente calidad.',
-    badge: 'A medida',
-  },
-];
+const formatoARS = (n: number) =>
+  new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    maximumFractionDigits: 0,
+  }).format(n);
 
 export default function App() {
+  const [seccion, setSeccion] = useState<SeccionPrincipal>('Estampas');
   const [categoriaActiva, setCategoriaActiva] = useState<Categoria>('Todos');
+  const [tipoEstampaFiltro, setTipoEstampaFiltro] = useState<TipoEstampa>('Todas');
+
   const [productos, setProductos] = useState<Producto[]>([]);
+  const [estampas, setEstampas] = useState<Estampa[]>([]);
   const [cargando, setCargando] = useState(true);
 
-  // Estado del panel Admin
+  // Configurador de pedido de estampa + remera
+  const listaEstampas = estampas.length > 0 ? estampas : ESTAMPAS_DEMO;
+  const [estampaSelId, setEstampaSelId] = useState<string>('');
+  const [colorRemera, setColorRemera] = useState(COLORES_REMERA[0].nombre);
+  const [talle, setTalle] = useState('L');
+  const [medidaIdx, setMedidaIdx] = useState(1);
+  const [notaPedido, setNotaPedido] = useState('');
+
+  // Admin
   const [mostrarAdmin, setMostrarAdmin] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin'
   );
+  const [adminTab, setAdminTab] = useState<'productos' | 'estampas'>('estampas');
   const [autenticado, setAutenticado] = useState(false);
   const [claveInput, setClaveInput] = useState('');
   const [errorClave, setErrorClave] = useState('');
 
-  // Formulario de producto (nuevo / editar)
+  // Form producto
   const [editId, setEditId] = useState<string | null>(null);
   const [nombre, setNombre] = useState('');
   const [categoria, setCategoria] = useState<Exclude<Categoria, 'Todos'>>('Bebés');
@@ -96,66 +160,76 @@ export default function App() {
   const [precio, setPrecio] = useState('');
   const [badge, setBadge] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
+
+  // Form estampa
+  const [estTitulo, setEstTitulo] = useState('');
+  const [estTipo, setEstTipo] = useState<'Semitono' | 'Entera'>('Semitono');
+  const [estPrecioBase, setEstPrecioBase] = useState('16000');
+  const [estImagenUrl, setEstImagenUrl] = useState('');
+
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensajeAdmin, setMensajeAdmin] = useState('');
 
-  const cargarProductos = async () => {
+  const cargarTodo = async () => {
     setCargando(true);
     try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/productos?select=*&order=created_at.desc`,
-        { headers: restHeaders }
-      );
-      if (!res.ok) throw new Error('Error al leer productos');
-      const data: Producto[] = await res.json();
-      setProductos(Array.isArray(data) ? data : []);
-    } catch {
-      setProductos([]);
+      const [resProd, resEst] = await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/productos?select=*&order=created_at.desc`, {
+          headers: restHeaders,
+        }),
+        fetch(`${SUPABASE_URL}/rest/v1/estampas?select=*&order=created_at.desc`, {
+          headers: restHeaders,
+        }),
+      ]);
+      if (resProd.ok) {
+        const d: Producto[] = await resProd.json();
+        setProductos(Array.isArray(d) ? d : []);
+      }
+      if (resEst.ok) {
+        const e: Estampa[] = await resEst.json();
+        setEstampas(Array.isArray(e) ? e : []);
+      }
     } finally {
       setCargando(false);
     }
   };
 
   useEffect(() => {
-    cargarProductos();
+    cargarTodo();
   }, []);
 
-  const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
+  useEffect(() => {
+    if (!estampaSelId && listaEstampas.length > 0) {
+      setEstampaSelId(listaEstampas[0].id);
+    }
+  }, [listaEstampas, estampaSelId]);
 
+  const estampaActual = useMemo(
+    () => listaEstampas.find((e) => e.id === estampaSelId) || listaEstampas[0],
+    [listaEstampas, estampaSelId]
+  );
+
+  const medidaActual = MEDIDAS_ESTAMPA[medidaIdx] || MEDIDAS_ESTAMPA[0];
+  const precioTotalEstampa = (estampaActual?.precio_base || 0) + medidaActual.extra;
+
+  const estampasFiltradas = useMemo(() => {
+    if (tipoEstampaFiltro === 'Todas') return listaEstampas;
+    return listaEstampas.filter((e) => e.tipo === tipoEstampaFiltro);
+  }, [listaEstampas, tipoEstampaFiltro]);
+
+  const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
   const productosFiltrados = useMemo(() => {
     if (categoriaActiva === 'Todos') return productosVisibles;
     return productosVisibles.filter((p) => p.categoria === categoriaActiva);
   }, [categoriaActiva, productosVisibles]);
 
-  const limpiarFormulario = () => {
-    setEditId(null);
-    setNombre('');
-    setCategoria('Bebés');
-    setDescripcion('');
-    setPrecio('');
-    setBadge('');
-    setImagenUrl('');
-  };
-
-  const abrirEdicion = (p: Producto) => {
-    setEditId(p.id);
-    setNombre(p.nombre);
-    setCategoria(p.categoria);
-    setDescripcion(p.descripcion || '');
-    setPrecio(p.precio || '');
-    setBadge(p.badge || '');
-    setImagenUrl(p.imagen_url || '');
-    setMensajeAdmin('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const subirFoto = async (file: File) => {
+  const subirFotoBucket = async (file: File, destino: 'producto' | 'estampa') => {
     setSubiendoFoto(true);
-    setMensajeAdmin('Subiendo foto...');
+    setMensajeAdmin('Subiendo imagen...');
     try {
-      const ext = file.name.split('.').pop() || 'jpg';
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const ext = file.name.split('.').pop() || 'png';
+      const fileName = `${destino}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
       const res = await fetch(
         `${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${fileName}`,
         {
@@ -163,21 +237,19 @@ export default function App() {
           headers: {
             apikey: SUPABASE_KEY,
             Authorization: `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': file.type || 'image/jpeg',
+            'Content-Type': file.type || 'image/png',
             'x-upsert': 'true',
           },
           body: file,
         }
       );
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(txt || 'Error al subir la imagen');
-      }
+      if (!res.ok) throw new Error(await res.text());
       const urlPublica = `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${fileName}`;
-      setImagenUrl(urlPublica);
-      setMensajeAdmin('Foto subida. Acordate de tocar "Guardar producto".');
+      if (destino === 'producto') setImagenUrl(urlPublica);
+      else setEstImagenUrl(urlPublica);
+      setMensajeAdmin('Imagen subida. Ahora tocá Guardar.');
     } catch (e: any) {
-      setMensajeAdmin(`Error al subir foto: ${e?.message || 'revisá las políticas del bucket'}`);
+      setMensajeAdmin(`Error al subir: ${e?.message || 'revisá el bucket'}`);
     } finally {
       setSubiendoFoto(false);
     }
@@ -185,169 +257,455 @@ export default function App() {
 
   const guardarProducto = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim()) {
-      setMensajeAdmin('Escribí al menos el nombre del producto.');
-      return;
-    }
+    if (!nombre.trim()) return;
     setGuardando(true);
     setMensajeAdmin('');
-    const payload = {
-      nombre: nombre.trim(),
-      categoria,
-      descripcion: descripcion.trim(),
-      precio: precio.trim(),
-      badge: badge.trim(),
-      imagen_url: imagenUrl.trim(),
-    };
-
     try {
+      const payload = {
+        nombre: nombre.trim(),
+        categoria,
+        descripcion: descripcion.trim(),
+        precio: precio.trim(),
+        badge: badge.trim(),
+        imagen_url: imagenUrl.trim(),
+      };
       const isEdit = Boolean(editId);
       const url = isEdit
         ? `${SUPABASE_URL}/rest/v1/productos?id=eq.${encodeURIComponent(editId!)}`
         : `${SUPABASE_URL}/rest/v1/productos`;
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
-        headers: {
-          ...restHeaders,
-          Prefer: 'return=representation',
-        },
+        headers: { ...restHeaders, Prefer: 'return=representation' },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(txt || 'Error al guardar');
-      }
-      await cargarProductos();
-      limpiarFormulario();
-      setMensajeAdmin(isEdit ? 'Producto actualizado.' : 'Producto agregado.');
+      if (!res.ok) throw new Error(await res.text());
+      await cargarTodo();
+      setEditId(null);
+      setNombre('');
+      setDescripcion('');
+      setPrecio('');
+      setBadge('');
+      setImagenUrl('');
+      setMensajeAdmin('Producto guardado.');
     } catch (e: any) {
-      setMensajeAdmin(`Error al guardar: ${e?.message || 'revisá Supabase'}`);
+      setMensajeAdmin(`Error: ${e?.message}`);
     } finally {
       setGuardando(false);
     }
   };
 
-  const borrarProducto = async (id: string) => {
-    if (!window.confirm('¿Seguro que querés borrar este producto?')) return;
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/productos?id=eq.${encodeURIComponent(id)}`,
-        {
-          method: 'DELETE',
-          headers: restHeaders,
-        }
-      );
-      if (!res.ok) throw new Error('No se pudo borrar');
-      await cargarProductos();
-      if (editId === id) limpiarFormulario();
-      setMensajeAdmin('Producto borrado.');
-    } catch {
-      setMensajeAdmin('Error al borrar el producto.');
-    }
-  };
-
-  const loginAdmin = (e: React.FormEvent) => {
+  const guardarEstampa = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (claveInput === ADMIN_PASS) {
-      setAutenticado(true);
-      setErrorClave('');
-      setClaveInput('');
-    } else {
-      setErrorClave('Clave incorrecta');
+    if (!estTitulo.trim()) return;
+    setGuardando(true);
+    setMensajeAdmin('');
+    try {
+      const payload = {
+        titulo: estTitulo.trim(),
+        tipo: estTipo,
+        precio_base: Number(estPrecioBase) || 0,
+        imagen_url: estImagenUrl.trim(),
+      };
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
+        method: 'POST',
+        headers: { ...restHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      await cargarTodo();
+      setEstTitulo('');
+      setEstImagenUrl('');
+      setMensajeAdmin('Estampa agregada.');
+    } catch (e: any) {
+      setMensajeAdmin(`Error: ${e?.message}`);
+    } finally {
+      setGuardando(false);
     }
   };
 
-  // VISTA DEL PANEL ADMIN
+  const borrarRegistro = async (tabla: 'productos' | 'estampas', id: string) => {
+    if (!window.confirm('¿Borrar este elemento?')) return;
+    await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: restHeaders,
+    });
+    await cargarTodo();
+  };
+
+  const enviarPedidoEstampaWA = () => {
+    const msg = [
+      'Hola MA LU! Quiero hacer este pedido:',
+      `• Estampa: ${estampaActual?.titulo || ''} (${estampaActual?.tipo || ''})`,
+      `• Color de remera: ${colorRemera}`,
+      `• Talle: ${talle}`,
+      `• Medida: ${medidaActual.label}`,
+      `• Total estimado: ${formatoARS(precioTotalEstampa)}`,
+      notaPedido.trim() ? `• Nota: ${notaPedido.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    window.open(waLink(msg), '_blank', 'noreferrer');
+  };
+
   if (mostrarAdmin) {
     return (
-      <div
-        style={{
-          fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-          background: '#0f172a',
-          color: '#f8fafc',
-          minHeight: '100vh',
-          padding: '24px 16px',
-        }}
-      >
+      <div style={{ fontFamily: 'system-ui, sans-serif', background: '#0f172a', color: '#f8fafc', minHeight: '100vh', padding: 20 }}>
         <div style={{ maxWidth: 960, margin: '0 auto' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 24,
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
-              Panel Admin · MA LU
-            </h1>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+            <h1 style={{ margin: 0, fontSize: 22 }}>Panel Admin · MA LU</h1>
             <button
               type="button"
-              onClick={() => {
-                setMostrarAdmin(false);
-                if (window.location.hash === '#admin') {
-                  window.history.replaceState(null, '', window.location.pathname);
-                }
-              }}
-              style={{
-                padding: '9px 16px',
-                borderRadius: 10,
-                border: '1px solid #334155',
-                background: '#1e293b',
-                color: '#f8fafc',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              onClick={() => setMostrarAdmin(false)}
+              style={{ padding: '8px 14px', borderRadius: 8, background: '#1e293b', color: '#fff', border: '1px solid #475569', cursor: 'pointer' }}
             >
-              Volver a la tienda
+              Volver a la web
             </button>
           </div>
 
           {!autenticado ? (
             <form
-              onSubmit={loginAdmin}
-              style={{
-                maxWidth: 380,
-                margin: '48px auto',
-                background: '#1e293b',
-                padding: 24,
-                borderRadius: 16,
-                border: '1px solid #334155',
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (claveInput === ADMIN_PASS) {
+                  setAutenticado(true);
+                  setErrorClave('');
+                } else setErrorClave('Clave incorrecta');
               }}
+              style={{ maxWidth: 360, margin: '40px auto', background: '#1e293b', padding: 22, borderRadius: 14 }}
             >
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
-                Ingresá la clave de administrador
-              </label>
               <input
                 type="password"
                 value={claveInput}
                 onChange={(e) => setClaveInput(e.target.value)}
-                placeholder="Clave"
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  padding: '11px 12px',
-                  borderRadius: 10,
-                  border: '1px solid #475569',
-                  background: '#0f172a',
-                  color: '#fff',
-                  fontSize: 15,
-                  marginBottom: 12,
-                }}
+                placeholder="Clave admin"
+                style={{ ...inputDark, marginBottom: 10 }}
               />
-              {errorClave && (
-                <div style={{ color: '#f87171', fontSize: 13, marginBottom: 10 }}>
-                  {errorClave}
+              {errorClave && <div style={{ color: '#f87171', fontSize: 13, marginBottom: 10 }}>{errorClave}</div>}
+              <button type="submit" style={{ width: '100%', padding: 11, borderRadius: 10, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
+                Entrar
+              </button>
+            </form>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
+                {(['estampas', 'productos'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setAdminTab(t);
+                      setMensajeAdmin('');
+                    }}
+                    style={{
+                      padding: '9px 16px',
+                      borderRadius: 10,
+                      border: 'none',
+                      background: adminTab === t ? '#2563eb' : '#1e293b',
+                      color: '#fff',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {t === 'estampas' ? `Estampas (${estampas.length})` : `Productos (${productos.length})`}
+                  </button>
+                ))}
+              </div>
+
+              {mensajeAdmin && (
+                <div style={{ marginBottom: 14, color: '#fde047', fontWeight: 700, fontSize: 13 }}>{mensajeAdmin}</div>
+              )}
+
+              {adminTab === 'estampas' ? (
+                <div style={{ display: 'grid', gap: 20 }}>
+                  <form onSubmit={guardarEstampa} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Subir nueva estampa (semitono o entera)</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                      <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título de la estampa *" required style={inputDark} />
+                      <select value={estTipo} onChange={(e) => setEstTipo(e.target.value as 'Semitono' | 'Entera')} style={inputDark}>
+                        <option value="Semitono">Semitono</option>
+                        <option value="Entera">Entera</option>
+                      </select>
+                      <input type="number" value={estPrecioBase} onChange={(e) => setEstPrecioBase(e.target.value)} placeholder="Precio base (ej: 16000)" style={inputDark} />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={subiendoFoto}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) subirFotoBucket(f, 'estampa');
+                        }}
+                      />
+                      {estImagenUrl && (
+                        <img src={estImagenUrl} alt="Preview" style={{ width: 64, height: 64, objectFit: 'contain', background: '#0f172a', borderRadius: 8 }} />
+                      )}
+                    </div>
+                    <button type="submit" disabled={guardando || subiendoFoto} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
+                      {guardando ? 'Guardando...' : 'Guardar estampa'}
+                    </button>
+                  </form>
+
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {estampas.map((est) => (
+                      <div key={est.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
+                        {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 48, height: 48, objectFit: 'contain' }} />}
+                        <div style={{ flex: 1 }}>
+                          <strong>{est.titulo}</strong> · {est.tipo} · {formatoARS(est.precio_base)}
+                        </div>
+                        <button type="button" onClick={() => borrarRegistro('estampas', est.id)} style={{ background: '#ef4444', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 10px', cursor: 'pointer' }}>
+                          Borrar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 20 }}>
+                  <form onSubmit={guardarProducto} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>{editId ? 'Editar producto' : 'Nuevo producto'}</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                      <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
+                      <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>
+                        {CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio ($18.000)" style={inputDark} />
+                      <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta" style={inputDark} />
+                    </div>
+                    <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={subiendoFoto}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) subirFotoBucket(f, 'producto');
+                        }}
+                      />
+                      {imagenUrl && <img src={imagenUrl} alt="Preview" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />}
+                    </div>
+                    <button type="submit" disabled={guardando || subiendoFoto} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
+                      Guardar producto
+                    </button>
+                  </form>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {productos.map((p) => (
+                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
+                        <div style={{ flex: 1 }}><strong>{p.nombre}</strong> · {p.categoria} · {p.precio}</div>
+                        <button type="button" onClick={() => { setEditId(p.id); setNombre(p.nombre); setCategoria(p.categoria); setDescripcion(p.descripcion || ''); setPrecio(p.precio || ''); setBadge(p.badge || ''); setImagenUrl(p.imagen_url || ''); }} style={{ background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 10px', cursor: 'pointer' }}>Editar</button>
+                        <button type="button" onClick={() => borrarRegistro('productos', p.id)} style={{ background: '#ef4444', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 10px', cursor: 'pointer' }}>Borrar</button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: 'system-ui, sans-serif', background: '#f1f5f9', color: '#0f172a', minHeight: '100vh' }}>
+      {/* PORTADA */}
+      <header style={{ background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)', color: '#fff', padding: '28px 16px 32px' }}>
+        <div style={{ maxWidth: 1080, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '28px 48px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+            <img src={LOGO_SRC} alt="Malu personalizados" style={{ width: 'clamp(170px, 24vw, 240px)', height: 'clamp(170px, 24vw, 240px)', borderRadius: '50%', objectFit: 'cover', background: '#fdf6dc' }} />
+            <h1 style={{ margin: '14px 0 4px', fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 900 }}>Indumentaria personalizada</h1>
+            <p style={{ margin: 0, fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>Bebés · Niños · Damas · Adultos — Galería Panamericana, Calle 8 N° 774</p>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <a href={waLink('Hola MA LU! Quiero consultar por indumentaria personalizada.')} target="_blank" rel="noreferrer" style={socialLink}>
+              <span style={{ ...circleIcon, background: '#22c55e' }}>WA</span>
+              <span>221-6547982</span>
+            </a>
+            <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" style={socialLink}>
+              <span style={{ ...circleIcon, background: '#d6249f' }}>IG</span>
+              <span>MALU.COMICS</span>
+            </a>
+            <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" style={socialLink}>
+              <span style={{ ...circleIcon, background: '#1877f2' }}>FB</span>
+              <span>MA LU</span>
+            </a>
+          </div>
+        </div>
+      </header>
+
+      {/* SELECTOR DE SECCIÓN: ESTAMPAS / TIENDA */}
+      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 16px 48px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
+          {(['Estampas', 'Tienda'] as const).map((tab) => {
+            const active = seccion === tab;
+            return (
               <button
-                type="submit"
+                key={tab}
+                type="button"
+                onClick={() => setSeccion(tab)}
+                style={{
+                  padding: '12px 26px',
+                  borderRadius: 999,
+                  border: '2px solid #002b8e',
+                  background: active ? '#002b8e' : '#fff',
+                  color: active ? '#fff' : '#002b8e',
+                  fontWeight: 900,
+                  fontSize: 15,
+                  cursor: 'pointer',
+                }}
+              >
+                {tab === 'Estampas' ? 'Estampas (Armá tu remera)' : 'Catálogo / Tienda'}
+              </button>
+            );
+          })}
+        </div>
+
+        {seccion === 'Estampas' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 22, alignItems: 'start' }}>
+            {/* ESTAMPAS SUELTAS */}
+            <div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                {(['Todas', 'Semitono', 'Entera'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTipoEstampaFiltro(t)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: 999,
+                      border: '1px solid #cbd5e1',
+                      background: tipoEstampaFiltro === t ? '#0f172a' : '#fff',
+                      color: tipoEstampaFiltro === t ? '#fff' : '#0f172a',
+                      fontWeight: 800,
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 12 }}>
+                {estampasFiltradas.map((est) => {
+                  const sel = est.id === estampaActual?.id;
+                  return (
+                    <button
+                      key={est.id}
+                      type="button"
+                      onClick={() => setEstampaSelId(est.id)}
+                      style={{
+                        textAlign: 'left',
+                        background: '#fff',
+                        border: sel ? '3px solid #002b8e' : '1px solid #cbd5e1',
+                        borderRadius: 14,
+                        padding: 10,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ height: 120, background: '#f8fafc', borderRadius: 10, display: 'grid', placeItems: 'center', overflow: 'hidden', marginBottom: 8 }}>
+                        {est.imagen_url ? (
+                          <img src={est.imagen_url} alt={est.titulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                        ) : (
+                          <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>{est.tipo}</span>
+                        )}
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: 13, color: '#0f172a' }}>{est.titulo}</div>
+                      <div style={{ fontSize: 11, color: '#002b8e', fontWeight: 700 }}>{est.tipo} · {formatoARS(est.precio_base)}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* RECUADRO DE PEDIDO */}
+            <aside style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 18, padding: 20, boxShadow: '0 8px 24px rgba(15,23,42,0.08)' }}>
+              <h2 style={{ margin: '0 0 14px', fontSize: 19, color: '#002b8e' }}>Armá tu pedido</h2>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelLight}>Estampa elegida</label>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>
+                  {estampaActual?.titulo} <span style={{ color: '#64748b', fontWeight: 600 }}>({estampaActual?.tipo})</span>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelLight}>Color de remera: <strong>{colorRemera}</strong></label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  {COLORES_REMERA.map((c) => (
+                    <button
+                      key={c.nombre}
+                      type="button"
+                      title={c.nombre}
+                      onClick={() => setColorRemera(c.nombre)}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: '50%',
+                        background: c.hex,
+                        border: colorRemera === c.nombre ? '3px solid #002b8e' : '2px solid #cbd5e1',
+                        cursor: 'pointer',
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelLight}>Talle</label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                  {TALLES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setTalle(t)}
+                      style={{
+                        padding: '6px 11px',
+                        borderRadius: 8,
+                        border: talle === t ? '2px solid #002b8e' : '1px solid #cbd5e1',
+                        background: talle === t ? '#002b8e' : '#f8fafc',
+                        color: talle === t ? '#fff' : '#0f172a',
+                        fontWeight: 800,
+                        fontSize: 12,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelLight}>Medida de la estampa</label>
+                <select value={medidaIdx} onChange={(e) => setMedidaIdx(Number(e.target.value))} style={selectLight}>
+                  {MEDIDAS_ESTAMPA.map((m, idx) => (
+                    <option key={m.label} value={idx}>
+                      {m.label} {m.extra > 0 ? `(+${formatoARS(m.extra)})` : '(incluida)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelLight}>Aclaración (opcional)</label>
+                <input value={notaPedido} onChange={(e) => setNotaPedido(e.target.value)} placeholder="Ej: en la espalda, nombre..." style={selectLight} />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '12px 0', borderTop: '1px solid #e2e8f0', marginBottom: 14 }}>
+                <span style={{ fontWeight: 700, color: '#475569' }}>Precio estimado</span>
+                <span style={{ fontSize: 24, fontWeight: 900, color: '#002b8e' }}>{formatoARS(precioTotalEstampa)}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={enviarPedidoEstampaWA}
                 style={{
                   width: '100%',
-                  padding: '11px 14px',
-                  borderRadius: 10,
+                  padding: '13px 16px',
+                  borderRadius: 12,
                   border: 'none',
                   background: '#22c55e',
                   color: '#052e16',
@@ -356,712 +714,103 @@ export default function App() {
                   cursor: 'pointer',
                 }}
               >
-                Entrar
+                Mandar pedido por WhatsApp
               </button>
-            </form>
-          ) : (
-            <div style={{ display: 'grid', gap: 24 }}>
-              {/* FORMULARIO */}
-              <form
-                onSubmit={guardarProducto}
-                style={{
-                  background: '#1e293b',
-                  padding: 20,
-                  borderRadius: 16,
-                  border: '1px solid #334155',
-                  display: 'grid',
-                  gap: 14,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h2 style={{ margin: 0, fontSize: 18 }}>
-                    {editId ? 'Editar producto' : 'Agregar nuevo producto'}
-                  </h2>
-                  {editId && (
-                    <button
-                      type="button"
-                      onClick={limpiarFormulario}
-                      style={{
-                        background: 'transparent',
-                        color: '#93c5fd',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontWeight: 700,
-                      }}
-                    >
-                      Cancelar edición
-                    </button>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-                      Nombre *
-                    </label>
-                    <input
-                      value={nombre}
-                      onChange={(e) => setNombre(e.target.value)}
-                      placeholder="Ej: Remera dinosaurios"
-                      required
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-                      Categoría
-                    </label>
-                    <select
-                      value={categoria}
-                      onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)}
-                      style={inputStyle}
-                    >
-                      {CATEGORIAS_PROD.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-                      Precio (ej: $18.000)
-                    </label>
-                    <input
-                      value={precio}
-                      onChange={(e) => setPrecio(e.target.value)}
-                      placeholder="$18.000"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-                      Etiqueta opcional (ej: Nuevo)
-                    </label>
-                    <input
-                      value={badge}
-                      onChange={(e) => setBadge(e.target.value)}
-                      placeholder="Más pedido / Nuevo"
-                      style={inputStyle}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-                    Descripción
-                  </label>
-                  <textarea
-                    value={descripcion}
-                    onChange={(e) => setDescripcion(e.target.value)}
-                    rows={2}
-                    placeholder="Talles, tela, tipo de estampa..."
-                    style={{ ...inputStyle, resize: 'vertical' }}
-                  />
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 14,
-                    background: '#0f172a',
-                    padding: 12,
-                    borderRadius: 12,
-                    border: '1px solid #334155',
-                  }}
-                >
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 6 }}>
-                      Foto del producto (desde tu PC o celu)
-                    </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={subiendoFoto}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) subirFoto(f);
-                      }}
-                      style={{ color: '#cbd5e1', fontSize: 13 }}
-                    />
-                  </div>
-                  {imagenUrl && (
-                    <img
-                      src={imagenUrl}
-                      alt="Vista previa"
-                      style={{
-                        width: 72,
-                        height: 72,
-                        objectFit: 'cover',
-                        borderRadius: 10,
-                        border: '2px solid #22c55e',
-                      }}
-                    />
-                  )}
-                </div>
-
-                {mensajeAdmin && (
-                  <div style={{ fontSize: 13, color: '#fde047', fontWeight: 700 }}>
-                    {mensajeAdmin}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={guardando || subiendoFoto}
-                  style={{
-                    padding: '12px 18px',
-                    borderRadius: 10,
-                    border: 'none',
-                    background: '#22c55e',
-                    color: '#052e16',
-                    fontWeight: 900,
-                    fontSize: 15,
-                    cursor: guardando || subiendoFoto ? 'wait' : 'pointer',
-                  }}
-                >
-                  {guardando
-                    ? 'Guardando...'
-                    : editId
-                    ? 'Guardar cambios'
-                    : 'Agregar producto'}
-                </button>
-              </form>
-
-              {/* LISTA DE PRODUCTOS */}
-              <div
-                style={{
-                  background: '#1e293b',
-                  padding: 20,
-                  borderRadius: 16,
-                  border: '1px solid #334155',
-                }}
-              >
-                <h2 style={{ margin: '0 0 14px', fontSize: 18 }}>
-                  Productos cargados en Supabase ({productos.length})
-                </h2>
-                {productos.length === 0 ? (
-                  <p style={{ margin: 0, color: '#94a3b8', fontSize: 14 }}>
-                    Todavía no cargaste productos reales. La tienda está mostrando los ejemplos
-                    hasta que agregues el primero arriba.
-                  </p>
-                ) : (
-                  <div style={{ display: 'grid', gap: 10 }}>
-                    {productos.map((p) => (
-                      <div
-                        key={p.id}
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          gap: 12,
-                          background: '#0f172a',
-                          padding: 12,
-                          borderRadius: 12,
-                          border: '1px solid #334155',
-                        }}
-                      >
-                        {p.imagen_url ? (
-                          <img
-                            src={p.imagen_url}
-                            alt={p.nombre}
-                            style={{
-                              width: 56,
-                              height: 56,
-                              objectFit: 'cover',
-                              borderRadius: 8,
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: 56,
-                              height: 56,
-                              borderRadius: 8,
-                              background: '#1e293b',
-                              display: 'grid',
-                              placeItems: 'center',
-                              fontSize: 10,
-                              color: '#64748b',
-                            }}
-                          >
-                            Sin foto
-                          </div>
-                        )}
-                        <div style={{ flex: 1, minWidth: 160 }}>
-                          <div style={{ fontWeight: 800, fontSize: 15 }}>{p.nombre}</div>
-                          <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                            {p.categoria} {p.precio ? `· ${p.precio}` : ''}
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button
-                            type="button"
-                            onClick={() => abrirEdicion(p)}
-                            style={{
-                              padding: '7px 12px',
-                              borderRadius: 8,
-                              border: 'none',
-                              background: '#3b82f6',
-                              color: '#fff',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              fontSize: 13,
-                            }}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => borrarProducto(p.id)}
-                            style={{
-                              padding: '7px 12px',
-                              borderRadius: 8,
-                              border: 'none',
-                              background: '#ef4444',
-                              color: '#fff',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              fontSize: 13,
-                            }}
-                          >
-                            Borrar
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // VISTA PÚBLICA DE LA TIENDA
-  return (
-    <div
-      style={{
-        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-        background: '#f1f5f9',
-        color: '#0f172a',
-        minHeight: '100vh',
-      }}
-    >
-      {/* PORTADA */}
-      <header
-        style={{
-          background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)',
-          color: '#ffffff',
-          padding: '28px 16px 32px',
-          boxShadow: '0 6px 24px rgba(0, 0, 0, 0.25)',
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 1080,
-            margin: '0 auto',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '28px 48px',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-            <img
-              src={LOGO_SRC}
-              alt="Malu personalizados"
-              style={{
-                width: 'clamp(170px, 24vw, 240px)',
-                height: 'clamp(170px, 24vw, 240px)',
-                borderRadius: '50%',
-                objectFit: 'cover',
-                border: '4px solid rgba(255, 255, 255, 0.25)',
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)',
-                background: '#fdf6dc',
-              }}
-            />
-            <h1
-              style={{
-                margin: '14px 0 4px',
-                fontSize: 'clamp(22px, 3vw, 30px)',
-                fontWeight: 900,
-                letterSpacing: 0.3,
-              }}
-            >
-              Indumentaria personalizada
-            </h1>
-            <p style={{ margin: 0, fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>
-              Bebés · Niños · Damas · Adultos — Galería Panamericana, Calle 8 N° 774
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <a
-              href={waLink('Hola MA LU! Quiero consultar por indumentaria personalizada.')}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                textDecoration: 'none',
-                color: '#ffffff',
-                fontSize: 'clamp(22px, 3vw, 32px)',
-                fontWeight: 900,
-                letterSpacing: 0.5,
-              }}
-            >
-              <span
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  background: '#22c55e',
-                  display: 'grid',
-                  placeItems: 'center',
-                  flexShrink: 0,
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
-                }}
-              >
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
-                  <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.79 14.08c-.24.68-1.4 1.3-1.93 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .38 0 .55.01.18.01.42-.07.65.5.24.58.82 2 .89 2.14.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.14.46.12.63-.07.17-.2.72-.84.91-1.13.2-.29.39-.24.65-.14.27.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.37z" />
-                </svg>
-              </span>
-              <span>221-6547982</span>
-            </a>
-
-            <a
-              href={INSTAGRAM_URL}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                textDecoration: 'none',
-                color: '#ffffff',
-                fontSize: 'clamp(22px, 3vw, 32px)',
-                fontWeight: 900,
-                letterSpacing: 0.5,
-              }}
-            >
-              <span
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  background:
-                    'radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%)',
-                  display: 'grid',
-                  placeItems: 'center',
-                  flexShrink: 0,
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
-                }}
-              >
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="5" />
-                  <circle cx="12" cy="12" r="4" />
-                  <circle cx="17.5" cy="6.5" r="1" fill="#ffffff" stroke="none" />
-                </svg>
-              </span>
-              <span>MALU.COMICS</span>
-            </a>
-
-            <a
-              href={FACEBOOK_URL}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                textDecoration: 'none',
-                color: '#ffffff',
-                fontSize: 'clamp(22px, 3vw, 32px)',
-                fontWeight: 900,
-                letterSpacing: 0.5,
-              }}
-            >
-              <span
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  background: '#1877f2',
-                  display: 'grid',
-                  placeItems: 'center',
-                  flexShrink: 0,
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
-                }}
-              >
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
-                  <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" />
-                </svg>
-              </span>
-              <span>MA LU</span>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      {/* TIENDA */}
-      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '28px 16px 48px' }}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 10,
-            justifyContent: 'center',
-            marginBottom: 26,
-          }}
-        >
-          {CATEGORIAS.map((cat) => {
-            const activa = categoriaActiva === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoriaActiva(cat)}
-                style={{
-                  padding: '10px 20px',
-                  borderRadius: 999,
-                  border: activa ? '2px solid #002b8e' : '2px solid #cbd5e1',
-                  background: activa ? '#002b8e' : '#ffffff',
-                  color: activa ? '#ffffff' : '#0f172a',
-                  fontWeight: 800,
-                  fontSize: 14,
-                  cursor: 'pointer',
-                  boxShadow: activa ? '0 4px 12px rgba(0,43,142,0.28)' : 'none',
-                }}
-              >
-                {cat}
-              </button>
-            );
-          })}
-        </div>
-
-        {cargando ? (
-          <div style={{ textAlign: 'center', padding: 40, color: '#475569', fontWeight: 700 }}>
-            Cargando catálogo...
+            </aside>
           </div>
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-              gap: 18,
-            }}
-          >
-            {productosFiltrados.map((prod) => (
-              <article
-                key={prod.id}
-                style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 16,
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.06)',
-                }}
-              >
-                <div
+          <>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginBottom: 24 }}>
+              {CATEGORIAS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoriaActiva(cat)}
                   style={{
-                    height: 200,
-                    background: prod.imagen_url
-                      ? '#f8fafc'
-                      : 'linear-gradient(135deg, #e0e7ff 0%, #f1f5f9 100%)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative',
-                    textAlign: 'center',
+                    padding: '10px 20px',
+                    borderRadius: 999,
+                    border: categoriaActiva === cat ? '2px solid #002b8e' : '2px solid #cbd5e1',
+                    background: categoriaActiva === cat ? '#002b8e' : '#fff',
+                    color: categoriaActiva === cat ? '#fff' : '#0f172a',
+                    fontWeight: 800,
+                    cursor: 'pointer',
                   }}
                 >
-                  {prod.imagen_url ? (
-                    <img
-                      src={prod.imagen_url}
-                      alt={prod.nombre}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <div>
-                      <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, letterSpacing: 1 }}>
-                        PRÓXIMAMENTE FOTO
-                      </div>
-                      <div style={{ fontSize: 15, fontWeight: 900, color: '#002b8e', marginTop: 4 }}>
-                        {prod.categoria}
-                      </div>
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {cargando ? (
+              <div style={{ textAlign: 'center', padding: 32 }}>Cargando...</div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 18 }}>
+                {productosFiltrados.map((prod) => (
+                  <article key={prod.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ height: 190, background: '#f8fafc', display: 'grid', placeItems: 'center', position: 'relative' }}>
+                      {prod.imagen_url ? (
+                        <img src={prod.imagen_url} alt={prod.nombre} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{prod.categoria}</span>
+                      )}
+                      {prod.badge && (
+                        <span style={{ position: 'absolute', top: 10, left: 10, background: '#f97316', color: '#fff', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 999 }}>
+                          {prod.badge}
+                        </span>
+                      )}
                     </div>
-                  )}
-
-                  {prod.badge && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: 10,
-                        left: 10,
-                        background: '#f97316',
-                        color: '#ffffff',
-                        fontSize: 11,
-                        fontWeight: 900,
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      {prod.badge}
-                    </span>
-                  )}
-                </div>
-
-                <div style={{ padding: 16, display: 'flex', flexDirection: 'column', flex: 1 }}>
-                  <span style={{ fontSize: 11, color: '#002b8e', fontWeight: 800, marginBottom: 4 }}>
-                    {prod.categoria.toUpperCase()}
-                  </span>
-                  <h2 style={{ margin: '0 0 6px', fontSize: 18, color: '#0f172a' }}>{prod.nombre}</h2>
-                  <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', lineHeight: 1.45, flex: 1 }}>
-                    {prod.descripcion}
-                  </p>
-
-                  {prod.precio && (
-                    <div style={{ fontSize: 20, fontWeight: 900, color: '#002b8e', marginBottom: 10 }}>
-                      {prod.precio}
+                    <div style={{ padding: 16, display: 'flex', flexDirection: 'column', flex: 1 }}>
+                      <h2 style={{ margin: '0 0 6px', fontSize: 17 }}>{prod.nombre}</h2>
+                      <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', flex: 1 }}>{prod.descripcion}</p>
+                      {prod.precio && <div style={{ fontSize: 19, fontWeight: 900, color: '#002b8e', marginBottom: 10 }}>{prod.precio}</div>}
+                      <a href={waLink(`Hola MA LU! Consulto por ${prod.nombre}.`)} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', padding: 10, borderRadius: 10, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900, fontSize: 13 }}>
+                        Consultar por WhatsApp
+                      </a>
                     </div>
-                  )}
-
-                  <a
-                    href={waLink(
-                      `Hola MA LU! Me interesa consultar por: ${prod.nombre} (${prod.categoria})${
-                        prod.precio ? ` - ${prod.precio}` : ''
-                      }.`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: 'block',
-                      textAlign: 'center',
-                      padding: '11px 14px',
-                      borderRadius: 10,
-                      background: '#22c55e',
-                      color: '#052e16',
-                      textDecoration: 'none',
-                      fontWeight: 900,
-                      fontSize: 13,
-                    }}
-                  >
-                    Consultar por WhatsApp
-                  </a>
-                </div>
-              </article>
-            ))}
-          </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </main>
 
-      {/* PIE DE PÁGINA / UBICACIÓN */}
-      <footer
-        style={{
-          background: '#001f6b',
-          color: '#e2e8f0',
-          padding: '28px 16px',
-          textAlign: 'center',
-          fontSize: 14,
-        }}
-      >
-        <div style={{ maxWidth: 900, margin: '0 auto' }}>
-          <div style={{ fontWeight: 900, fontSize: 16, color: '#ffffff', marginBottom: 6 }}>
-            MA LU · Indumentaria personalizada
-          </div>
-          <div style={{ marginBottom: 12 }}>
-            Galería Panamericana · Calle 8 N° 774 (entre 47 y 48) · La Plata
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <a
-              href={MAPS_URL}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: 'inline-block',
-                padding: '8px 16px',
-                borderRadius: 8,
-                background: '#ffffff',
-                color: '#002b8e',
-                textDecoration: 'none',
-                fontWeight: 800,
-                fontSize: 13,
-              }}
-            >
-              Ver en Google Maps
-            </a>
-            <button
-              type="button"
-              onClick={() => setMostrarAdmin(true)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: 8,
-                background: 'rgba(255,255,255,0.12)',
-                color: '#dbeafe',
-                border: '1px solid rgba(255,255,255,0.2)',
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: 'pointer',
-              }}
-            >
-              Admin
-            </button>
-          </div>
-          <div style={{ marginTop: 16, fontSize: 12, color: '#93c5fd' }}>
-            © {new Date().getFullYear()} maluu.com.ar
-          </div>
+      <footer style={{ background: '#001f6b', color: '#e2e8f0', padding: '26px 16px', textAlign: 'center', fontSize: 14 }}>
+        <div style={{ fontWeight: 900, color: '#fff' }}>MA LU · Indumentaria personalizada</div>
+        <div style={{ margin: '6px 0 12px' }}>Galería Panamericana · Calle 8 N° 774 · La Plata</div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+          <a href={MAPS_URL} target="_blank" rel="noreferrer" style={{ padding: '8px 14px', borderRadius: 8, background: '#fff', color: '#002b8e', textDecoration: 'none', fontWeight: 800, fontSize: 13 }}>
+            Google Maps
+          </a>
+          <button type="button" onClick={() => setMostrarAdmin(true)} style={{ padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+            Admin
+          </button>
         </div>
       </footer>
-
-      {/* BOTÓN FLOTANTE DE WHATSAPP */}
-      <a
-        href={waLink('Hola MA LU! Quiero hacer un pedido personalizado.')}
-        target="_blank"
-        rel="noreferrer"
-        aria-label="WhatsApp MA LU"
-        style={{
-          position: 'fixed',
-          right: 18,
-          bottom: 18,
-          background: '#22c55e',
-          color: '#052e16',
-          fontWeight: 900,
-          textDecoration: 'none',
-          padding: '12px 18px',
-          borderRadius: 999,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-          fontSize: 14,
-          zIndex: 30,
-        }}
-      >
-        WhatsApp
-      </a>
     </div>
   );
 }
 
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '10px 12px',
-  borderRadius: 10,
-  border: '1px solid #475569',
-  background: '#0f172a',
-  color: '#f8fafc',
-  fontSize: 14,
+const socialLink: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  textDecoration: 'none',
+  color: '#fff',
+  fontSize: 'clamp(20px, 2.8vw, 30px)',
+  fontWeight: 900,
 };
+
+const circleIcon: React.CSSProperties = {
+  width: 48,
+  height: 48,
+  borderRadius: '50%',
+  display: 'grid',
+  placeItems: 'center',
+  fontSize: 14,
+  fontWeight: 900,
+};
+
+const labelLight: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 };
+const selectLight: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14 };
+const inputDark: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: 14 };
