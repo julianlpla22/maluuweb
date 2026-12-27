@@ -74,7 +74,7 @@ interface RedPortada {
   id: 'wa' | 'ig' | 'fb';
   label: string;
   url: string;
-  icono: string; // Emoji, texto o URL
+  icono: string;
   colorHex: string;
 }
 
@@ -666,7 +666,7 @@ export default function App() {
                   <button key={k} type="button" onClick={() => { setAdminTab(k); setMensajeAdmin(''); }} style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: adminTab === k ? '#2563eb' : '#1e293b', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>{lbl}</button>
                 ))}
               </div>
-              {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{mensajeAdmin}</div>}
+              {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{(subiendoFoto || guardando) ? '⏳ ' : ''}{mensajeAdmin}</div>}
 
               {adminTab === 'portada' && (
                 <form onSubmit={guardarPortadaCompleta} style={{ display: 'grid', gap: 18 }}>
@@ -711,7 +711,7 @@ export default function App() {
                     <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4 (opcional)" style={inputDark} />
                     <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
                     <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail" style={inputDark} />
-                    <button type="submit" style={btnVerde}>Guardar portada</button>
+                    <button type="submit" disabled={subiendoFoto || guardando} style={btnVerde}>Guardar portada</button>
                   </div>
 
                   <div style={{ display: 'grid', gap: 8 }}>
@@ -834,6 +834,24 @@ export default function App() {
                         </div>
                       </div>
                     ))}
+                  </form>
+
+                  <form onSubmit={async (e) => { e.preventDefault(); if (!colorNuevoNombre.trim()) return; const next = [...colores, { id: `col-${Date.now()}`, nombre: colorNuevoNombre.trim(), hex: colorNuevoHex }]; setColorNuevoNombre(''); await guardarColores(next); }} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Colores de remera</h2>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input value={colorNuevoNombre} onChange={(e) => setColorNuevoNombre(e.target.value)} placeholder="Nombre color" style={{ ...inputDark, flex: 1, minWidth: 160 }} />
+                      <input type="color" value={colorNuevoHex} onChange={(e) => setColorNuevoHex(e.target.value)} style={{ width: 48, height: 38, border: 'none', background: 'transparent' }} />
+                      <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>Agregar color</button>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {colores.map((c) => (
+                        <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '5px 10px', borderRadius: 999, fontSize: 12 }}>
+                          <span style={{ width: 14, height: 14, borderRadius: '50%', background: c.hex, border: '1px solid #94a3b8' }} />
+                          {c.nombre}
+                          <button type="button" onClick={() => guardarColores(colores.filter((x) => x.id !== c.id))} style={{ background: 'transparent', color: '#f87171', border: 'none', cursor: 'pointer', fontWeight: 900 }}>×</button>
+                        </span>
+                      ))}
+                    </div>
                   </form>
                 </div>
               )}
