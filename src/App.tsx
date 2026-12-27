@@ -188,39 +188,79 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
   });
 };
 
-function SiluetaRemera({ silueta, colorHex }: { silueta: SiluetaBase; colorHex: string }) {
-  const stroke = colorHex === '#f8fafc' ? '#94a3b8' : 'rgba(15,23,42,0.28)';
-  if (silueta === 'baby') {
-    return (
-      <svg viewBox="0 0 300 280" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path d="M92 36 L122 24 Q150 42 178 24 L208 36 L252 84 L224 118 L204 98 L204 218 L96 218 L96 98 L76 118 L48 84 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
-      </svg>
-    );
-  }
-  if (silueta === 'mujer') {
-    return (
-      <svg viewBox="0 0 300 320" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path d="M96 34 L125 22 Q150 40 175 22 L204 34 L248 82 L222 114 L200 96 L212 288 L88 288 L100 96 L78 114 L52 82 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
-      </svg>
-    );
-  }
-  if (silueta === 'oversize') {
-    return (
-      <svg viewBox="0 0 320 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path d="M84 32 L130 20 Q160 40 190 20 L236 32 L302 92 L274 134 L236 108 L242 302 L78 302 L84 108 L46 134 L18 92 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
-      </svg>
-    );
-  }
-  if (silueta === 'nino') {
-    return (
-      <svg viewBox="0 0 300 310" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path d="M94 36 L126 24 Q150 40 174 24 L206 36 L254 84 L228 118 L204 98 L204 276 L96 276 L96 98 L72 118 L46 84 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
-      </svg>
-    );
-  }
+function SiluetaRemera({
+  silueta,
+  colorHex,
+  anchoCm,
+  largoCm,
+}: {
+  silueta: SiluetaBase;
+  colorHex: string;
+  anchoCm: number;
+  largoCm: number;
+}) {
+  const isLight = colorHex.toLowerCase() === '#f8fafc' || colorHex.toLowerCase() === '#ffffff';
+  const stroke = isLight ? '#64748b' : 'rgba(15,23,42,0.48)';
+
+  const mangaX = silueta === 'oversize' ? 16 : silueta === 'baby' ? 54 : 38;
+  const baseW = Math.max(40, anchoCm || 54);
+  const baseH = Math.max(45, largoCm || 74);
+  const vbW = 320;
+  const vbH = Math.max(220, Math.min(430, Math.round((baseH / baseW) * 235)));
+  const largoCaja = silueta === 'baby' ? Math.min(vbH - 12, 225) : vbH - 14;
+  const cinturaOffset = silueta === 'mujer' ? -10 : 0;
+  const gradId = `remera-luz-${silueta}`;
+  const neckId = `remera-cuello-${silueta}`;
+
+  const pathD = `
+    M 118 22
+    Q 160 ${silueta === 'mujer' ? 54 : 44} 202 22
+    L ${vbW - mangaX} ${Math.round(vbH * 0.16)}
+    L ${vbW - (mangaX - 18)} ${Math.round(vbH * 0.27)}
+    L ${236 - cinturaOffset} ${Math.round(vbH * 0.29)}
+    L ${242 + cinturaOffset} ${largoCaja}
+    Q 160 ${largoCaja + 10} ${78 - cinturaOffset} ${largoCaja}
+    L ${84 + cinturaOffset} ${Math.round(vbH * 0.29)}
+    L ${mangaX - 18} ${Math.round(vbH * 0.27)}
+    L ${mangaX} ${Math.round(vbH * 0.16)}
+    Z
+  `;
+
   return (
-    <svg viewBox="0 0 300 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-      <path d="M90 34 L126 22 Q150 38 174 22 L210 34 L264 88 L236 126 L208 102 L208 300 L92 300 L92 102 L64 126 L36 88 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
+    <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.24" />
+          <stop offset="22%" stopColor="#ffffff" stopOpacity="0.12" />
+          <stop offset="50%" stopColor="#ffffff" stopOpacity="0.02" />
+          <stop offset="78%" stopColor="#000000" stopOpacity="0.09" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.28" />
+        </linearGradient>
+        <linearGradient id={neckId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.38" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      <path d={pathD} fill={colorHex} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+      <path d={pathD} fill={`url(#${gradId})`} pointerEvents="none" />
+
+      <path
+        d="M 116 22 Q 160 56 204 22"
+        fill="none"
+        stroke={isLight ? '#475569' : 'rgba(255,255,255,0.24)'}
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      <path d="M 122 25 Q 160 50 198 25" fill={`url(#${neckId})`} opacity="0.55" />
+
+      <path
+        d={`M ${84 + cinturaOffset} ${largoCaja - 10} Q 160 ${largoCaja} ${236 - cinturaOffset} ${largoCaja - 10}`}
+        fill="none"
+        stroke={isLight ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.16)'}
+        strokeWidth="2"
+        strokeDasharray="5 4"
+      />
     </svg>
   );
 }
@@ -243,7 +283,6 @@ export default function App() {
   const [grupoFiltro, setGrupoFiltro] = useState<GrupoEstampa>('Semitono');
   const [subseccionFiltro, setSubseccionFiltro] = useState<string>('Todas');
 
-  // Visor cliente
   const [estampaSelId, setEstampaSelId] = useState<string>('');
   const [estampaPropiaUrl, setEstampaPropiaUrl] = useState<string>('');
   const [toleranciaFondo, setToleranciaFondo] = useState(38);
@@ -260,7 +299,6 @@ export default function App() {
   const [estadoPedido, setEstadoPedido] = useState('');
   const [verGuiaTalles, setVerGuiaTalles] = useState(false);
 
-  // Admin
   const [mostrarAdmin, setMostrarAdmin] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin'
   );
@@ -269,7 +307,6 @@ export default function App() {
   const [claveInput, setClaveInput] = useState('');
   const [errorClave, setErrorClave] = useState('');
 
-  // Form producto
   const [editProdId, setEditProdId] = useState<string | null>(null);
   const [nombre, setNombre] = useState('');
   const [categoria, setCategoria] = useState<Exclude<Categoria, 'Todos'>>('Bebés');
@@ -278,13 +315,11 @@ export default function App() {
   const [badge, setBadge] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
 
-  // Form estampa (sin precio)
   const [estTitulo, setEstTitulo] = useState('');
   const [estGrupo, setEstGrupo] = useState<GrupoEstampa>('Semitono');
   const [estSubseccion, setEstSubseccion] = useState('Remera negra');
   const [estImagenUrl, setEstImagenUrl] = useState('');
 
-  // Form subsección, estilo/variante y color
   const [nuevaSubGrupo, setNuevaSubGrupo] = useState<GrupoEstampa>('Semitono');
   const [nuevaSubNombre, setNuevaSubNombre] = useState('');
   const [varEstilo, setVarEstilo] = useState('Oversize');
@@ -399,8 +434,8 @@ export default function App() {
     img.src = imagenVisor;
   }, [imagenVisor]);
 
-  const factorAnchoVisor = Math.min(1, Math.max(0.68, varianteActual.ancho_cm / 64));
-  const factorLargoVisor = Math.min(1, Math.max(0.72, varianteActual.largo_cm / 80));
+  const anchoVisualPct = Math.min(96, Math.max(58, (varianteActual.ancho_cm / 68) * 96));
+  const factorLargoVisor = Math.min(1, Math.max(0.72, varianteActual.largo_cm / 82));
 
   const anchoRealCm = (varianteActual.ancho_cm * anchoEstampaPct) / 100;
   const altoRealCm = anchoRealCm * ratioImg;
@@ -1024,34 +1059,65 @@ export default function App() {
                 <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />
               )}
 
-              <div style={{ height: 310, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
+              <div
+                style={{
+                  height: 330,
+                  borderRadius: 14,
+                  background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)',
+                  position: 'relative',
+                  overflow: 'hidden',
+                  display: 'grid',
+                  placeItems: 'center',
+                  padding: 12,
+                }}
+              >
                 <div
                   style={{
-                    width: `${Math.round(88 * factorAnchoVisor)}%`,
-                    height: `${Math.round(94 * factorLargoVisor)}%`,
+                    width: `${anchoVisualPct}%`,
+                    height: `${Math.round(95 * factorLargoVisor)}%`,
                     position: 'relative',
-                    transition: 'width 0.15s ease, height 0.15s ease',
+                    transition: 'width 0.18s ease, height 0.18s ease',
+                    display: 'grid',
+                    placeItems: 'center',
                   }}
                 >
-                  <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} />
+                  <SiluetaRemera
+                    silueta={varianteActual.silueta}
+                    colorHex={colorActual.hex}
+                    anchoCm={varianteActual.ancho_cm}
+                    largoCm={varianteActual.largo_cm}
+                  />
                   {imagenVisor && (
                     <img
                       src={imagenVisor}
                       alt="Estampa en remera"
                       style={{
                         position: 'absolute',
-                        top: '50%',
+                        top: '48%',
                         left: '50%',
-                        width: `${anchoEstampaPct}%`,
-                        maxHeight: '72%',
+                        width: `${Math.min(72, Math.max(18, anchoEstampaPct * 0.85))}%`,
+                        maxHeight: '58%',
                         objectFit: 'contain',
                         transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
                         pointerEvents: 'none',
+                        filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.22))',
                       }}
                     />
                   )}
                 </div>
-                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.86)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 8,
+                    right: 10,
+                    background: 'rgba(15,23,42,0.88)',
+                    color: '#fff',
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
                   {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}
                 </div>
               </div>
