@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 type Categoria = 'Todos' | 'Bebés' | 'Niños' | 'Damas' | 'Adultos';
 type SeccionPrincipal = 'Tienda' | 'Estampas';
 type GrupoEstampa = 'Semitono' | 'Entera';
-type CorteRemera = 'clasico' | 'oversize' | 'mujer' | 'baby';
+type SiluetaBase = 'clasico' | 'oversize' | 'mujer' | 'baby' | 'nino';
 
 interface Producto {
   id: string;
@@ -28,16 +28,23 @@ interface Estampa {
   tipo: GrupoEstampa;
   subseccion: string;
   imagen_url: string;
-  precio_base: number;
+  precio_base?: number;
 }
 
 interface VarianteRemera {
   id: string;
-  nombre: string;
-  corte: CorteRemera;
+  estilo: string;
+  talle: string;
+  silueta: SiluetaBase;
   ancho_cm: number;
   largo_cm: number;
-  extra_precio: number;
+  precio_remera: number;
+}
+
+interface ColorRemera {
+  id: string;
+  nombre: string;
+  hex: string;
 }
 
 interface PedidoGuardado {
@@ -70,25 +77,28 @@ const MAPS_URL =
 const CATEGORIAS: Categoria[] = ['Todos', 'Bebés', 'Niños', 'Damas', 'Adultos'];
 const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = ['Bebés', 'Niños', 'Damas', 'Adultos'];
 
-const COLORES_REMERA = [
-  { nombre: 'Negro', hex: '#111827' },
-  { nombre: 'Rojo', hex: '#dc2626' },
-  { nombre: 'Azul', hex: '#1d4ed8' },
-  { nombre: 'Blanco', hex: '#f8fafc' },
-  { nombre: 'Gris', hex: '#9ca3af' },
-  { nombre: 'Verde', hex: '#16a34a' },
+const COLORES_DEFAULT: ColorRemera[] = [
+  { id: 'negro', nombre: 'Negro', hex: '#111827' },
+  { id: 'rojo', nombre: 'Rojo', hex: '#dc2626' },
+  { id: 'azul', nombre: 'Azul', hex: '#1d4ed8' },
+  { id: 'blanco', nombre: 'Blanco', hex: '#f8fafc' },
+  { id: 'gris', nombre: 'Gris', hex: '#9ca3af' },
+  { id: 'verde', nombre: 'Verde', hex: '#16a34a' },
 ];
 
 const VARIANTES_DEFAULT: VarianteRemera[] = [
-  { id: 'clasico-s', nombre: 'Clásico S', corte: 'clasico', ancho_cm: 50, largo_cm: 70, extra_precio: 0 },
-  { id: 'clasico-m', nombre: 'Clásico M', corte: 'clasico', ancho_cm: 53, largo_cm: 72, extra_precio: 0 },
-  { id: 'clasico-l', nombre: 'Clásico L', corte: 'clasico', ancho_cm: 56, largo_cm: 74, extra_precio: 0 },
-  { id: 'clasico-xl', nombre: 'Clásico XL', corte: 'clasico', ancho_cm: 59, largo_cm: 76, extra_precio: 1500 },
-  { id: 'oversize-l', nombre: 'Oversize L', corte: 'oversize', ancho_cm: 60, largo_cm: 76, extra_precio: 2500 },
-  { id: 'oversize-xl', nombre: 'XL Oversize', corte: 'oversize', ancho_cm: 64, largo_cm: 79, extra_precio: 3500 },
-  { id: 'mujer-s', nombre: 'Mujer S', corte: 'mujer', ancho_cm: 45, largo_cm: 62, extra_precio: 0 },
-  { id: 'mujer-m', nombre: 'Mujer M', corte: 'mujer', ancho_cm: 48, largo_cm: 64, extra_precio: 0 },
-  { id: 'baby-tee', nombre: 'Baby tee', corte: 'baby', ancho_cm: 42, largo_cm: 50, extra_precio: 0 },
+  { id: 'clas-s', estilo: 'Clásica', talle: 'S', silueta: 'clasico', ancho_cm: 50, largo_cm: 70, precio_remera: 14000 },
+  { id: 'clas-m', estilo: 'Clásica', talle: 'M', silueta: 'clasico', ancho_cm: 53, largo_cm: 72, precio_remera: 14000 },
+  { id: 'clas-l', estilo: 'Clásica', talle: 'L', silueta: 'clasico', ancho_cm: 56, largo_cm: 74, precio_remera: 14500 },
+  { id: 'clas-xl', estilo: 'Clásica', talle: 'XL', silueta: 'clasico', ancho_cm: 59, largo_cm: 76, precio_remera: 15500 },
+  { id: 'clas-xxl', estilo: 'Clásica', talle: 'XXL', silueta: 'clasico', ancho_cm: 62, largo_cm: 78, precio_remera: 16500 },
+  { id: 'esp-3xl', estilo: 'Talles especiales', talle: '3XL', silueta: 'clasico', ancho_cm: 66, largo_cm: 81, precio_remera: 18500 },
+  { id: 'over-l', estilo: 'Oversize', talle: 'L', silueta: 'oversize', ancho_cm: 60, largo_cm: 76, precio_remera: 17000 },
+  { id: 'over-xl', estilo: 'Oversize', talle: 'XL', silueta: 'oversize', ancho_cm: 64, largo_cm: 79, precio_remera: 18000 },
+  { id: 'over-xxl', estilo: 'Oversize', talle: 'XXL', silueta: 'oversize', ancho_cm: 68, largo_cm: 82, precio_remera: 19500 },
+  { id: 'baby-u', estilo: 'Baby tee', talle: 'Único', silueta: 'baby', ancho_cm: 42, largo_cm: 50, precio_remera: 13500 },
+  { id: 'nino-8', estilo: 'Niño', talle: '8', silueta: 'nino', ancho_cm: 40, largo_cm: 54, precio_remera: 12000 },
+  { id: 'j30-l', estilo: '30/1', talle: 'L', silueta: 'mujer', ancho_cm: 48, largo_cm: 65, precio_remera: 14500 },
 ];
 
 const SUBSECCIONES_DEFAULT: SubseccionEstampa[] = [
@@ -119,52 +129,39 @@ const restHeaders = {
 const formatoARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
-function SiluetaRemera({ corte, colorHex }: { corte: CorteRemera; colorHex: string }) {
+function SiluetaRemera({ silueta, colorHex }: { silueta: SiluetaBase; colorHex: string }) {
   const stroke = colorHex === '#f8fafc' ? '#94a3b8' : 'rgba(15,23,42,0.28)';
-  if (corte === 'baby') {
+  if (silueta === 'baby') {
     return (
       <svg viewBox="0 0 300 280" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path
-          d="M92 36 L122 24 Q150 42 178 24 L208 36 L252 84 L224 118 L204 98 L204 218 L96 218 L96 98 L76 118 L48 84 Z"
-          fill={colorHex}
-          stroke={stroke}
-          strokeWidth="3"
-        />
+        <path d="M92 36 L122 24 Q150 42 178 24 L208 36 L252 84 L224 118 L204 98 L204 218 L96 218 L96 98 L76 118 L48 84 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
       </svg>
     );
   }
-  if (corte === 'mujer') {
+  if (silueta === 'mujer') {
     return (
       <svg viewBox="0 0 300 320" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path
-          d="M96 34 L125 22 Q150 40 175 22 L204 34 L248 82 L222 114 L200 96 L212 288 L88 288 L100 96 L78 114 L52 82 Z"
-          fill={colorHex}
-          stroke={stroke}
-          strokeWidth="3"
-        />
+        <path d="M96 34 L125 22 Q150 40 175 22 L204 34 L248 82 L222 114 L200 96 L212 288 L88 288 L100 96 L78 114 L52 82 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
       </svg>
     );
   }
-  if (corte === 'oversize') {
+  if (silueta === 'oversize') {
     return (
       <svg viewBox="0 0 320 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-        <path
-          d="M84 32 L130 20 Q160 40 190 20 L236 32 L302 92 L274 134 L236 108 L242 302 L78 302 L84 108 L46 134 L18 92 Z"
-          fill={colorHex}
-          stroke={stroke}
-          strokeWidth="3"
-        />
+        <path d="M84 32 L130 20 Q160 40 190 20 L236 32 L302 92 L274 134 L236 108 L242 302 L78 302 L84 108 L46 134 L18 92 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
+      </svg>
+    );
+  }
+  if (silueta === 'nino') {
+    return (
+      <svg viewBox="0 0 300 310" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+        <path d="M94 36 L126 24 Q150 40 174 24 L206 36 L254 84 L228 118 L204 98 L204 276 L96 276 L96 98 L72 118 L46 84 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
       </svg>
     );
   }
   return (
     <svg viewBox="0 0 300 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
-      <path
-        d="M90 34 L126 22 Q150 38 174 22 L210 34 L264 88 L236 126 L208 102 L208 300 L92 300 L92 102 L64 126 L36 88 Z"
-        fill={colorHex}
-        stroke={stroke}
-        strokeWidth="3"
-      />
+      <path d="M90 34 L126 22 Q150 38 174 22 L210 34 L264 88 L236 126 L208 102 L208 300 L92 300 L92 102 L64 126 L36 88 Z" fill={colorHex} stroke={stroke} strokeWidth="3" />
     </svg>
   );
 }
@@ -177,8 +174,10 @@ export default function App() {
   const [estampas, setEstampas] = useState<Estampa[]>([]);
   const [subsecciones, setSubsecciones] = useState<SubseccionEstampa[]>(SUBSECCIONES_DEFAULT);
   const [variantes, setVariantes] = useState<VarianteRemera[]>(VARIANTES_DEFAULT);
+  const [colores, setColores] = useState<ColorRemera[]>(COLORES_DEFAULT);
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
+  const [precioPorCm2, setPrecioPorCm2] = useState(14);
   const [pedidos, setPedidos] = useState<PedidoGuardado[]>([]);
   const [cargando, setCargando] = useState(true);
 
@@ -188,11 +187,13 @@ export default function App() {
   // Visor cliente
   const [estampaSelId, setEstampaSelId] = useState<string>('');
   const [estampaPropiaUrl, setEstampaPropiaUrl] = useState<string>('');
-  const [colorRemera, setColorRemera] = useState(COLORES_REMERA[0].nombre);
+  const [ratioImg, setRatioImg] = useState<number>(1);
+  const [estiloActivo, setEstiloActivo] = useState<string>('Clásica');
   const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
-  const [posX, setPosX] = useState(0); // -25 a 25 (%)
-  const [posY, setPosY] = useState(-6); // -25 a 25 (%)
-  const [anchoEstampaPct, setAnchoEstampaPct] = useState(38); // % del ancho real de la remera
+  const [colorNombre, setColorNombre] = useState<string>(COLORES_DEFAULT[0].nombre);
+  const [posX, setPosX] = useState(0);
+  const [posY, setPosY] = useState(-4);
+  const [anchoEstampaPct, setAnchoEstampaPct] = useState(64);
   const [clienteContacto, setClienteContacto] = useState('');
   const [notaPedido, setNotaPedido] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
@@ -202,7 +203,7 @@ export default function App() {
   const [mostrarAdmin, setMostrarAdmin] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin'
   );
-  const [adminTab, setAdminTab] = useState<'estampas' | 'productos' | 'config' | 'pedidos'>('estampas');
+  const [adminTab, setAdminTab] = useState<'estampas' | 'productos' | 'estilos' | 'pedidos'>('estampas');
   const [autenticado, setAutenticado] = useState(false);
   const [claveInput, setClaveInput] = useState('');
   const [errorClave, setErrorClave] = useState('');
@@ -216,21 +217,23 @@ export default function App() {
   const [badge, setBadge] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
 
-  // Form estampa
+  // Form estampa (sin precio)
   const [estTitulo, setEstTitulo] = useState('');
   const [estGrupo, setEstGrupo] = useState<GrupoEstampa>('Semitono');
   const [estSubseccion, setEstSubseccion] = useState('Remera negra');
-  const [estPrecioBase, setEstPrecioBase] = useState('16000');
   const [estImagenUrl, setEstImagenUrl] = useState('');
 
-  // Form subsección y variantes
+  // Form subsección, estilo/variante y color
   const [nuevaSubGrupo, setNuevaSubGrupo] = useState<GrupoEstampa>('Semitono');
   const [nuevaSubNombre, setNuevaSubNombre] = useState('');
-  const [varNombre, setVarNombre] = useState('');
-  const [varCorte, setVarCorte] = useState<CorteRemera>('oversize');
-  const [varAncho, setVarAncho] = useState('62');
-  const [varLargo, setVarLargo] = useState('78');
-  const [varExtra, setVarExtra] = useState('2500');
+  const [varEstilo, setVarEstilo] = useState('Oversize');
+  const [varTalle, setVarTalle] = useState('XL');
+  const [varSilueta, setVarSilueta] = useState<SiluetaBase>('oversize');
+  const [varAncho, setVarAncho] = useState('64');
+  const [varLargo, setVarLargo] = useState('79');
+  const [varPrecio, setVarPrecio] = useState('18000');
+  const [colorNuevoNombre, setColorNuevoNombre] = useState('');
+  const [colorNuevoHex, setColorNuevoHex] = useState('#f59e0b');
 
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -258,6 +261,11 @@ export default function App() {
           if (Array.isArray(cfgs[0].variantes_json) && cfgs[0].variantes_json.length > 0) {
             setVariantes(cfgs[0].variantes_json);
             setVarianteId(cfgs[0].variantes_json[0].id);
+            setEstiloActivo(cfgs[0].variantes_json[0].estilo);
+          }
+          if (Array.isArray(cfgs[0].colores_json) && cfgs[0].colores_json.length > 0) {
+            setColores(cfgs[0].colores_json);
+            setColorNombre(cfgs[0].colores_json[0].nombre);
           }
           setGuiaTallesUrl(cfgs[0].guia_talles_url || '');
           setMailWebhookUrl(cfgs[0].mail_webhook_url || '');
@@ -273,18 +281,44 @@ export default function App() {
     cargarTodo();
   }, []);
 
+  const estilosDisponibles = useMemo(
+    () => Array.from(new Set(variantes.map((v) => v.estilo))),
+    [variantes]
+  );
+
+  const variantesDelEstilo = useMemo(
+    () => variantes.filter((v) => v.estilo === estiloActivo),
+    [variantes, estiloActivo]
+  );
+
+  const varianteActual = useMemo(
+    () =>
+      variantes.find((v) => v.id === varianteId) ||
+      variantesDelEstilo[0] ||
+      variantes[0] ||
+      VARIANTES_DEFAULT[0],
+    [variantes, variantesDelEstilo, varianteId]
+  );
+
+  const colorActual = useMemo(
+    () => colores.find((c) => c.nombre === colorNombre) || colores[0] || COLORES_DEFAULT[0],
+    [colores, colorNombre]
+  );
+
   const subseccionesDelGrupo = useMemo(
     () => subsecciones.filter((s) => s.grupo === grupoFiltro),
     [subsecciones, grupoFiltro]
   );
 
-  const estampasFiltradas = useMemo(() => {
-    return estampas.filter((e) => {
-      if (e.tipo !== grupoFiltro) return false;
-      if (subseccionFiltro !== 'Todas' && e.subseccion !== subseccionFiltro) return false;
-      return true;
-    });
-  }, [estampas, grupoFiltro, subseccionFiltro]);
+  const estampasFiltradas = useMemo(
+    () =>
+      estampas.filter((e) => {
+        if (e.tipo !== grupoFiltro) return false;
+        if (subseccionFiltro !== 'Todas' && e.subseccion !== subseccionFiltro) return false;
+        return true;
+      }),
+    [estampas, grupoFiltro, subseccionFiltro]
+  );
 
   const estampaActual = useMemo(
     () => estampas.find((e) => e.id === estampaSelId) || estampasFiltradas[0] || estampas[0],
@@ -292,16 +326,24 @@ export default function App() {
   );
 
   const imagenVisor = estampaPropiaUrl || estampaActual?.imagen_url || '';
-  const varianteActual = useMemo(
-    () => variantes.find((v) => v.id === varianteId) || variantes[0] || VARIANTES_DEFAULT[0],
-    [variantes, varianteId]
-  );
 
-  const anchoEstampaCm = ((varianteActual.ancho_cm * anchoEstampaPct) / 100).toFixed(1);
-  const altoEstampaCm = ((varianteActual.ancho_cm * anchoEstampaPct * 1.15) / 100).toFixed(1);
-  const extraMedida = Number(anchoEstampaCm) > 25 ? 4500 : Number(anchoEstampaCm) > 16 ? 2500 : 0;
-  const precioTotal = (estampaActual?.precio_base || 16000) + (varianteActual.extra_precio || 0) + extraMedida;
-  const colorObj = COLORES_REMERA.find((c) => c.nombre === colorRemera) || COLORES_REMERA[0];
+  useEffect(() => {
+    if (!imagenVisor) return;
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setRatioImg(img.naturalHeight / img.naturalWidth);
+      }
+    };
+    img.src = imagenVisor;
+  }, [imagenVisor]);
+
+  const anchoRealCm = (varianteActual.ancho_cm * anchoEstampaPct) / 100;
+  const altoRealCm = anchoRealCm * ratioImg;
+  const areaCm2 = anchoRealCm * altoRealCm;
+  const precioEstampaCalc = Math.round((areaCm2 * precioPorCm2) / 500) * 500;
+  const precioTotal = (Number(varianteActual.precio_remera) || 0) + precioEstampaCalc;
+  const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
 
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
   const productosFiltrados = useMemo(
@@ -337,29 +379,48 @@ export default function App() {
     }
   };
 
-  const guardarVariantesEnSupabase = async (lista: VarianteRemera[]) => {
+  const guardarVariantes = async (lista: VarianteRemera[]) => {
     setVariantes(lista);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
       method: 'PATCH',
       headers: restHeaders,
       body: JSON.stringify({ variantes_json: lista }),
     });
-    setMensajeAdmin(res.ok ? 'Variantes guardadas.' : 'Error al guardar variantes.');
+    setMensajeAdmin(res.ok ? 'Estilos y talles guardados.' : 'Error al guardar variantes.');
+  };
+
+  const guardarColores = async (lista: ColorRemera[]) => {
+    setColores(lista);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+      method: 'PATCH',
+      headers: restHeaders,
+      body: JSON.stringify({ colores_json: lista }),
+    });
+    setMensajeAdmin(res.ok ? 'Colores guardados.' : 'Error al guardar colores.');
   };
 
   const agregarVariante = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!varNombre.trim()) return;
+    if (!varEstilo.trim() || !varTalle.trim()) return;
     const nueva: VarianteRemera = {
       id: `var-${Date.now()}`,
-      nombre: varNombre.trim(),
-      corte: varCorte,
-      ancho_cm: Number(varAncho) || 55,
+      estilo: varEstilo.trim(),
+      talle: varTalle.trim(),
+      silueta: varSilueta,
+      ancho_cm: Number(varAncho) || 54,
       largo_cm: Number(varLargo) || 72,
-      extra_precio: Number(varExtra) || 0,
+      precio_remera: Number(varPrecio) || 0,
     };
-    setVarNombre('');
-    await guardarVariantesEnSupabase([...variantes, nueva]);
+    setVarTalle('');
+    await guardarVariantes([...variantes, nueva]);
+  };
+
+  const actualizarCampoVariante = async (
+    id: string,
+    campo: 'ancho_cm' | 'largo_cm' | 'precio_remera',
+    valor: number
+  ) => {
+    await guardarVariantes(variantes.map((v) => (v.id === id ? { ...v, [campo]: valor } : v)));
   };
 
   const guardarConfigExtra = async (e: React.FormEvent) => {
@@ -416,7 +477,7 @@ export default function App() {
       titulo: estTitulo.trim(),
       tipo: estGrupo,
       subseccion: estSubseccion,
-      precio_base: Number(estPrecioBase) || 0,
+      precio_base: 0,
       imagen_url: estImagenUrl.trim(),
     };
     const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
@@ -428,7 +489,7 @@ export default function App() {
     if (res.ok) {
       setEstTitulo('');
       setEstImagenUrl('');
-      setMensajeAdmin('Estampa guardada.');
+      setMensajeAdmin('Estampa guardada sin precio fijo.');
       await cargarTodo();
     }
   };
@@ -457,17 +518,15 @@ export default function App() {
     await cargarTodo();
   };
 
-  const medidaResumen = `${anchoEstampaCm} × ${altoEstampaCm} cm aprox.`;
-
   const textoResumenPedido = () =>
     [
       'Hola MA LU! Pedido confirmado:',
       `• Estampa: ${estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección'}`,
-      `• Variante: ${varianteActual.nombre} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
-      `• Color remera: ${colorRemera}`,
+      `• Estilo / Talle: ${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
+      `• Color remera: ${colorActual.nombre}`,
       `• Medida estampa: ${medidaResumen}`,
       `• Encuadre: X=${posX}%, Y=${posY}%`,
-      `• Total: ${formatoARS(precioTotal)}`,
+      `• Total final: ${formatoARS(precioTotal)}`,
       clienteContacto.trim() ? `• Contacto: ${clienteContacto.trim()}` : '',
       notaPedido.trim() ? `• Nota: ${notaPedido.trim()}` : '',
     ]
@@ -480,10 +539,10 @@ export default function App() {
       estampa_titulo: estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección',
       grupo: grupoFiltro,
       subseccion: estampaActual?.subseccion || subseccionFiltro,
-      color_remera: colorRemera,
-      talle: varianteActual.nombre,
+      color_remera: colorActual.nombre,
+      talle: `${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
       medida_label: medidaResumen,
-      encuadre_json: { posX, posY, anchoEstampaPct, anchoEstampaCm, imagenVisor },
+      encuadre_json: { posX, posY, anchoEstampaPct, anchoRealCm, altoRealCm, imagenVisor },
       precio_total: precioTotal,
       cliente_contacto: clienteContacto.trim(),
       nota: notaPedido.trim(),
@@ -515,7 +574,7 @@ export default function App() {
   if (mostrarAdmin) {
     return (
       <div style={{ fontFamily: 'system-ui, sans-serif', background: '#0f172a', color: '#f8fafc', minHeight: '100vh', padding: 20 }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+        <div style={{ maxWidth: 1020, margin: '0 auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
             <h1 style={{ margin: 0, fontSize: 22 }}>Panel Admin · MA LU</h1>
             <button type="button" onClick={() => setMostrarAdmin(false)} style={btnSecundario}>Volver a la web</button>
@@ -541,7 +600,7 @@ export default function App() {
                   [
                     ['estampas', `Estampas (${estampas.length})`],
                     ['productos', `Productos (${productos.length})`],
-                    ['config', 'Medidas, Talles y Subsecciones'],
+                    ['estilos', 'Estilos, Talles y Colores'],
                     ['pedidos', `Pedidos (${pedidos.length})`],
                   ] as const
                 ).map(([k, lbl]) => (
@@ -556,7 +615,7 @@ export default function App() {
               {adminTab === 'estampas' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <form onSubmit={guardarEstampa} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Nueva estampa</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Nueva estampa (sin precio fijo)</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
                       <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
@@ -566,7 +625,6 @@ export default function App() {
                       <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>
                         {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
                       </select>
-                      <input type="number" value={estPrecioBase} onChange={(e) => setEstPrecioBase(e.target.value)} placeholder="Precio base" style={inputDark} />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
@@ -578,7 +636,7 @@ export default function App() {
                     {estampas.map((est) => (
                       <div key={est.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
                         {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
-                        <div style={{ flex: 1 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion} · {formatoARS(est.precio_base)}</div>
+                        <div style={{ flex: 1 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion}</div>
                         <button type="button" onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
                       </div>
                     ))}
@@ -617,7 +675,7 @@ export default function App() {
                 </div>
               )}
 
-              {adminTab === 'config' && (
+              {adminTab === 'estilos' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <form onSubmit={agregarSubseccion} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Subsecciones de Semitono y Entera</h2>
@@ -639,39 +697,72 @@ export default function App() {
                   </form>
 
                   <form onSubmit={agregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Variantes de remeras y medidas reales (cm)</h2>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-                      <input value={varNombre} onChange={(e) => setVarNombre(e.target.value)} placeholder="Ej: XL Oversize" style={inputDark} />
-                      <select value={varCorte} onChange={(e) => setVarCorte(e.target.value as CorteRemera)} style={inputDark}>
-                        <option value="clasico">Clásico</option>
-                        <option value="oversize">Oversize</option>
-                        <option value="mujer">Mujer</option>
-                        <option value="baby">Baby tee</option>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Estilos y talles (S–XXL, especiales, 30/1, oversize)</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
+                      <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo (ej: Oversize)" style={inputDark} />
+                      <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle (ej: XXL / 3XL)" style={inputDark} />
+                      <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}>
+                        <option value="clasico">Silueta Clásica</option>
+                        <option value="oversize">Silueta Oversize</option>
+                        <option value="mujer">Silueta Mujer</option>
+                        <option value="baby">Silueta Baby tee</option>
+                        <option value="nino">Silueta Niño</option>
                       </select>
                       <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Ancho cm" style={inputDark} />
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
-                      <input type="number" value={varExtra} onChange={(e) => setVarExtra(e.target.value)} placeholder="Extra $" style={inputDark} />
+                      <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio remera $" style={inputDark} />
                     </div>
-                    <button type="submit" style={btnVerde}>Agregar variante de remera</button>
+                    <button type="submit" style={btnVerde}>Agregar estilo / talle</button>
 
                     <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
                       {variantes.map((v) => (
-                        <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
-                          <span><strong>{v.nombre}</strong> ({v.corte}) · {v.ancho_cm}×{v.largo_cm} cm · +{formatoARS(v.extra_precio)}</span>
-                          <button type="button" onClick={() => guardarVariantesEnSupabase(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
+                        <div key={v.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
+                          <strong>{v.estilo} · {v.talle}</strong>
+                          <label style={{ fontSize: 12 }}>Ancho: <input type="number" value={v.ancho_cm} onChange={(e) => actualizarCampoVariante(v.id, 'ancho_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
+                          <label style={{ fontSize: 12 }}>Largo: <input type="number" value={v.largo_cm} onChange={(e) => actualizarCampoVariante(v.id, 'largo_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
+                          <label style={{ fontSize: 12 }}>Precio $: <input type="number" value={v.precio_remera} onChange={(e) => actualizarCampoVariante(v.id, 'precio_remera', Number(e.target.value) || 0)} style={{ width: 86, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /></label>
+                          <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
                         </div>
                       ))}
                     </div>
                   </form>
 
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!colorNuevoNombre.trim()) return;
+                      const next = [...colores, { id: `col-${Date.now()}`, nombre: colorNuevoNombre.trim(), hex: colorNuevoHex }];
+                      setColorNuevoNombre('');
+                      await guardarColores(next);
+                    }}
+                    style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}
+                  >
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Colores de remera en el visor</h2>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input value={colorNuevoNombre} onChange={(e) => setColorNuevoNombre(e.target.value)} placeholder="Nombre color (ej: Mostaza)" style={{ ...inputDark, flex: 1, minWidth: 160 }} />
+                      <input type="color" value={colorNuevoHex} onChange={(e) => setColorNuevoHex(e.target.value)} style={{ width: 48, height: 38, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+                      <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>Agregar color</button>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {colores.map((c) => (
+                        <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '5px 10px', borderRadius: 999, fontSize: 12 }}>
+                          <span style={{ width: 14, height: 14, borderRadius: '50%', background: c.hex, border: '1px solid #94a3b8' }} />
+                          {c.nombre}
+                          <button type="button" onClick={() => guardarColores(colores.filter((x) => x.id !== c.id))} style={{ background: 'transparent', color: '#f87171', border: 'none', cursor: 'pointer', fontWeight: 900 }}>×</button>
+                        </span>
+                      ))}
+                    </div>
+                  </form>
+
                   <form onSubmit={guardarConfigExtra} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Foto de guía de talles y webhook de mail</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Valor por cm² estampa, guía de talles y mail</h2>
+                    <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, 'guia-talles'); if (url) setGuiaTallesUrl(url); } }} />
                       {guiaTallesUrl && <img src={guiaTallesUrl} alt="Guía talles" style={{ width: 80, height: 60, objectFit: 'contain', background: '#0f172a', borderRadius: 8 }} />}
                     </div>
                     <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail (Formspree / Worker)" style={inputDark} />
-                    <button type="submit" style={btnVerde}>Guardar guía y mail</button>
+                    <button type="submit" style={btnVerde}>Guardar configuración</button>
                   </form>
                 </div>
               )}
@@ -717,16 +808,11 @@ export default function App() {
 
       <main style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 16px 48px' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
-          {(
-            [
-              ['Tienda', 'Catálogo / Tienda'],
-              ['Estampas', 'Estampas (Armá tu remera)'],
-            ] as const
-          ).map(([tab, lbl]) => {
+          {(['Tienda', 'Estampas'] as const).map((tab) => {
             const active = seccion === tab;
             return (
               <button key={tab} type="button" onClick={() => setSeccion(tab)} style={{ padding: '12px 26px', borderRadius: 999, border: '2px solid #002b8e', background: active ? '#002b8e' : '#fff', color: active ? '#fff' : '#002b8e', fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
-                {lbl}
+                {tab === 'Tienda' ? 'Catálogo / Tienda' : 'Estampas (Armá tu remera)'}
               </button>
             );
           })}
@@ -764,7 +850,6 @@ export default function App() {
           </>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 22, alignItems: 'start' }}>
-            {/* GALERÍA DE ESTAMPAS */}
             <div>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                 {(['Semitono', 'Entera'] as const).map((g) => (
@@ -780,34 +865,40 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
                 {estampasFiltradas.map((est) => (
-                  <button key={est.id} type="button" onClick={() => { setEstampaPropiaUrl(''); setEstampaSelId(est.id); }} style={{ textAlign: 'left', background: '#fff', border: !estampaPropiaUrl && est.id === estampaActual?.id ? '3px solid #002b8e' : '1px solid #cbd5e1', borderRadius: 14, padding: 10, cursor: 'pointer' }}>
-                    <div style={{ height: 110, background: '#f8fafc', borderRadius: 10, display: 'grid', placeItems: 'center', marginBottom: 8 }}>
-                      {est.imagen_url ? <img src={est.imagen_url} alt={est.titulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 11, color: '#64748b' }}>{est.subseccion}</span>}
-                    </div>
-                    <div style={{ fontWeight: 800, fontSize: 13 }}>{est.titulo}</div>
-                    <div style={{ fontSize: 11, color: '#002b8e', fontWeight: 700 }}>{est.subseccion} · {formatoARS(est.precio_base)}</div>
+                  <button
+                    key={est.id}
+                    type="button"
+                    onClick={() => { setEstampaPropiaUrl(''); setEstampaSelId(est.id); }}
+                    style={{
+                      background: '#fff',
+                      border: !estampaPropiaUrl && est.id === estampaActual?.id ? '3px solid #002b8e' : '1px solid #cbd5e1',
+                      borderRadius: 14,
+                      padding: 8,
+                      cursor: 'pointer',
+                      height: 148,
+                      display: 'grid',
+                      placeItems: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {est.imagen_url ? (
+                      <img src={est.imagen_url} alt={est.titulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                    ) : (
+                      <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{est.titulo}</span>
+                    )}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* VISOR CON REMERA + ESTAMPA ARRASTRABLE/ESCALABLE */}
             <aside style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 18, padding: 20, boxShadow: '0 8px 24px rgba(15,23,42,0.08)', display: 'grid', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <h2 style={{ margin: 0, fontSize: 19, color: '#002b8e' }}>Visor de remera</h2>
                 <label style={{ padding: '6px 10px', borderRadius: 8, background: '#002b8e', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
                   Subir mi estampa
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) setEstampaPropiaUrl(URL.createObjectURL(f));
-                    }}
-                  />
+                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) setEstampaPropiaUrl(URL.createObjectURL(f)); }} />
                 </label>
                 {guiaTallesUrl && (
                   <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #002b8e', background: '#eff6ff', color: '#002b8e', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
@@ -820,9 +911,9 @@ export default function App() {
                 <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />
               )}
 
-              <div style={{ height: 290, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
-                <div style={{ width: '82%', height: '92%', position: 'relative' }}>
-                  <SiluetaRemera corte={varianteActual.corte} colorHex={colorObj.hex} />
+              <div style={{ height: 300, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '86%', height: '94%', position: 'relative' }}>
+                  <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} />
                   {imagenVisor && (
                     <img
                       src={imagenVisor}
@@ -832,7 +923,7 @@ export default function App() {
                         top: '50%',
                         left: '50%',
                         width: `${anchoEstampaPct}%`,
-                        maxHeight: '46%',
+                        maxHeight: '68%',
                         objectFit: 'contain',
                         transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
                         pointerEvents: 'none',
@@ -840,33 +931,58 @@ export default function App() {
                     />
                   )}
                 </div>
-                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.82)', color: '#fff', padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
+                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.86)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
                   Estampa: {medidaResumen}
                 </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11, fontWeight: 700 }}>
-                <label>Mover X <input type="range" min={-22} max={22} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Mover Y <input type="range" min={-22} max={22} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Tamaño ({anchoEstampaPct}%) <input type="range" min={18} max={62} value={anchoEstampaPct} onChange={(e) => setAnchoEstampaPct(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover X <input type="range" min={-20} max={20} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover Y <input type="range" min={-20} max={20} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Ancho ({anchoEstampaPct}%) <input type="range" min={20} max={88} value={anchoEstampaPct} onChange={(e) => setAnchoEstampaPct(Number(e.target.value))} style={{ width: '100%' }} /></label>
               </div>
 
               <div>
-                <label style={labelLight}>Color de remera: <strong>{colorRemera}</strong></label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {COLORES_REMERA.map((c) => (
-                    <button key={c.nombre} type="button" title={c.nombre} onClick={() => setColorRemera(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorRemera === c.nombre ? '3px solid #002b8e' : '2px solid #94a3b8', cursor: 'pointer' }} />
+                <label style={labelLight}>Estilo de remera</label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {estilosDisponibles.map((est) => (
+                    <button
+                      key={est}
+                      type="button"
+                      onClick={() => {
+                        setEstiloActivo(est);
+                        const first = variantes.find((v) => v.estilo === est);
+                        if (first) setVarianteId(first.id);
+                      }}
+                      style={{ padding: '7px 12px', borderRadius: 8, border: estiloActivo === est ? '2px solid #002b8e' : '1px solid #cbd5e1', background: estiloActivo === est ? '#002b8e' : '#f8fafc', color: estiloActivo === est ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                    >
+                      {est}
+                    </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label style={labelLight}>Variante / Talle de remera</label>
+                <label style={labelLight}>Talle y medidas reales (Ancho × Largo)</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {variantes.map((v) => (
-                    <button key={v.id} type="button" onClick={() => setVarianteId(v.id)} style={{ padding: '7px 11px', borderRadius: 8, border: varianteActual.id === v.id ? '2px solid #002b8e' : '1px solid #cbd5e1', background: varianteActual.id === v.id ? '#002b8e' : '#f8fafc', color: varianteActual.id === v.id ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                      {v.nombre} ({v.ancho_cm}cm)
+                  {variantesDelEstilo.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setVarianteId(v.id)}
+                      style={{ padding: '7px 11px', borderRadius: 8, border: varianteActual.id === v.id ? '2px solid #002b8e' : '1px solid #cbd5e1', background: varianteActual.id === v.id ? '#002b8e' : '#f8fafc', color: varianteActual.id === v.id ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                    >
+                      {v.talle} ({v.ancho_cm}×{v.largo_cm}cm)
                     </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelLight}>Color de remera: <strong>{colorActual.nombre}</strong></label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {colores.map((c) => (
+                    <button key={c.id} type="button" title={c.nombre} onClick={() => setColorNombre(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorActual.nombre === c.nombre ? '3px solid #002b8e' : '2px solid #94a3b8', cursor: 'pointer' }} />
                   ))}
                 </div>
               </div>
@@ -875,8 +991,8 @@ export default function App() {
               <input value={notaPedido} onChange={(e) => setNotaPedido(e.target.value)} placeholder="Aclaraciones (opcional)" style={selectLight} />
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
-                <span style={{ fontWeight: 700, color: '#475569' }}>Total ({varianteActual.nombre})</span>
-                <span style={{ fontSize: 24, fontWeight: 900, color: '#002b8e' }}>{formatoARS(precioTotal)}</span>
+                <span style={{ fontWeight: 700, color: '#475569' }}>Total ({varianteActual.estilo} {varianteActual.talle})</span>
+                <span style={{ fontSize: 23, fontWeight: 900, color: '#002b8e' }}>{formatoARS(precioTotal)}</span>
               </div>
 
               {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: '#002b8e' }}>{estadoPedido}</div>}
