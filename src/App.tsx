@@ -274,6 +274,7 @@ export default function App() {
   const [subsecciones, setSubsecciones] = useState<SubseccionEstampa[]>(SUBSECCIONES_DEFAULT);
   const [variantes, setVariantes] = useState<VarianteRemera[]>(VARIANTES_DEFAULT);
   const [colores, setColores] = useState<ColorRemera[]>(COLORES_DEFAULT);
+  const [fotosEstilos, setFotosEstilos] = useState<Record<string, string>>({});
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
   const [precioPorCm2, setPrecioPorCm2] = useState(14);
@@ -292,8 +293,8 @@ export default function App() {
   const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
   const [colorNombre, setColorNombre] = useState<string>(COLORES_DEFAULT[0].nombre);
   const [posX, setPosX] = useState(0);
-  const [posY, setPosY] = useState(-4);
-  const [anchoEstampaPct, setAnchoEstampaPct] = useState(64);
+  const [posY, setPosY] = useState(-6);
+  const [anchoEstampaCm, setAnchoEstampaCm] = useState(28);
   const [clienteContacto, setClienteContacto] = useState('');
   const [notaPedido, setNotaPedido] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
@@ -362,6 +363,9 @@ export default function App() {
           if (Array.isArray(cfgs[0].colores_json) && cfgs[0].colores_json.length > 0) {
             setColores(cfgs[0].colores_json);
             setColorNombre(cfgs[0].colores_json[0].nombre);
+          }
+          if (cfgs[0].fotos_estilos_json && typeof cfgs[0].fotos_estilos_json === 'object') {
+            setFotosEstilos(cfgs[0].fotos_estilos_json);
           }
           setGuiaTallesUrl(cfgs[0].guia_talles_url || '');
           setMailWebhookUrl(cfgs[0].mail_webhook_url || '');
@@ -434,15 +438,23 @@ export default function App() {
     img.src = imagenVisor;
   }, [imagenVisor]);
 
-  const anchoVisualPct = Math.min(96, Math.max(58, (varianteActual.ancho_cm / 68) * 96));
-  const factorLargoVisor = Math.min(1, Math.max(0.72, varianteActual.largo_cm / 82));
-
-  const anchoRealCm = (varianteActual.ancho_cm * anchoEstampaPct) / 100;
+  // Límites reales del slider en cm según el ancho de la remera elegida
+  const maxAnchoEstampaCm = Math.max(18, Math.round(varianteActual.ancho_cm * 0.85));
+  const anchoRealCm = Math.min(maxAnchoEstampaCm, Math.max(8, anchoEstampaCm));
   const altoRealCm = anchoRealCm * ratioImg;
   const areaCm2 = anchoRealCm * altoRealCm;
   const precioEstampaCalc = Math.round((areaCm2 * precioPorCm2) / 500) * 500;
   const precioTotal = (Number(varianteActual.precio_remera) || 0) + precioEstampaCalc;
   const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
+
+  // Escala real en px: la remera ocupa hasta 270 px de ancho para 68 cm de ancho
+  const pxPorCm = 270 / Math.max(58, varianteActual.ancho_cm);
+  const remeraAnchoPx = Math.round(varianteActual.ancho_cm * pxPorCm);
+  const remeraLargoPx = Math.round(varianteActual.largo_cm * pxPorCm);
+  const estampaAnchoPx = Math.round(anchoRealCm * pxPorCm);
+  const estampaAltoPx = Math.round(altoRealCm * pxPorCm);
+
+  const fotoEstiloActual = fotosEstilos[varianteActual.estilo] || '';
 
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
   const productosFiltrados = useMemo(
@@ -496,6 +508,16 @@ export default function App() {
       body: JSON.stringify({ colores_json: lista }),
     });
     setMensajeAdmin(res.ok ? 'Colores guardados.' : 'Error al guardar colores.');
+  };
+
+  const guardarFotosEstilos = async (mapa: Record<string, string>) => {
+    setFotosEstilos(mapa);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+      method: 'PATCH',
+      headers: restHeaders,
+      body: JSON.stringify({ fotos_estilos_json: mapa }),
+    });
+    setMensajeAdmin(res.ok ? 'Foto de remera guardada.' : 'Error al guardar foto de estilo.');
   };
 
   const agregarVariante = async (e: React.FormEvent) => {
@@ -641,7 +663,7 @@ export default function App() {
       color_remera: colorActual.nombre,
       talle: `${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
       medida_label: medidaResumen,
-      encuadre_json: { posX, posY, anchoEstampaPct, anchoRealCm, altoRealCm, imagenVisor },
+      encuadre_json: { posX, posY, anchoRealCm, altoRealCm, imagenVisor },
       precio_total: precioTotal,
       cliente_contacto: clienteContacto.trim(),
       nota: notaPedido.trim(),
@@ -776,6 +798,55 @@ export default function App() {
 
               {adminTab === 'estilos' && (
                 <div style={{ display: 'grid', gap: 18 }}>
+                  {/* Fotos reales por estilo de remera */}
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo (opcional, blanca lisa PNG/JPG)</h2>
+                    <div style={{ fontSize: 12, color: '#cbd5e1' }}>
+                      Subí una foto de remera blanca lisa de frente para cada estilo (Clásica, Oversize, Baby tee, etc.). El visor la tiñe con el color que elija el cliente.
+                    </div>
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {estilosDisponibles.map((est) => (
+                        <div key={est} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10 }}>
+                          <strong>{est}</strong>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            {fotosEstilos[est] && (
+                              <img src={fotosEstilos[est]} alt={est} style={{ width: 42, height: 48, objectFit: 'contain', background: '#e2e8f0', borderRadius: 6 }} />
+                            )}
+                            <label style={{ padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                              {fotosEstilos[est] ? 'Cambiar foto' : 'Subir foto'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                disabled={subiendoFoto}
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) {
+                                    const url = await subirFotoBucket(f, `estilo-${est.replace(/\s+/g, '-')}`);
+                                    if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url });
+                                  }
+                                }}
+                              />
+                            </label>
+                            {fotosEstilos[est] && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = { ...fotosEstilos };
+                                  delete next[est];
+                                  guardarFotosEstilos(next);
+                                }}
+                                style={btnRojo}
+                              >
+                                Quitar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   <form onSubmit={agregarSubseccion} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Subsecciones de Semitono y Entera</h2>
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -1061,32 +1132,66 @@ export default function App() {
 
               <div
                 style={{
-                  height: 330,
+                  minHeight: 370,
                   borderRadius: 14,
                   background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)',
                   position: 'relative',
                   overflow: 'hidden',
                   display: 'grid',
                   placeItems: 'center',
-                  padding: 12,
+                  padding: '16px 12px 44px',
                 }}
               >
                 <div
                   style={{
-                    width: `${anchoVisualPct}%`,
-                    height: `${Math.round(95 * factorLargoVisor)}%`,
+                    width: `${remeraAnchoPx}px`,
+                    height: `${remeraLargoPx}px`,
                     position: 'relative',
-                    transition: 'width 0.18s ease, height 0.18s ease',
+                    transition: 'width 0.15s ease, height 0.15s ease',
                     display: 'grid',
                     placeItems: 'center',
                   }}
                 >
-                  <SiluetaRemera
-                    silueta={varianteActual.silueta}
-                    colorHex={colorActual.hex}
-                    anchoCm={varianteActual.ancho_cm}
-                    largoCm={varianteActual.largo_cm}
-                  />
+                  {fotoEstiloActual ? (
+                    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                      <img
+                        src={fotoEstiloActual}
+                        alt={varianteActual.estilo}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          display: 'block',
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          backgroundColor: colorActual.hex,
+                          mixBlendMode: colorActual.hex.toLowerCase() === '#f8fafc' ? 'normal' : 'multiply',
+                          opacity: colorActual.hex.toLowerCase() === '#f8fafc' ? 0 : 0.88,
+                          pointerEvents: 'none',
+                          WebkitMaskImage: `url(${fotoEstiloActual})`,
+                          WebkitMaskSize: 'contain',
+                          WebkitMaskRepeat: 'no-repeat',
+                          WebkitMaskPosition: 'center',
+                          maskImage: `url(${fotoEstiloActual})`,
+                          maskSize: 'contain',
+                          maskRepeat: 'no-repeat',
+                          maskPosition: 'center',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <SiluetaRemera
+                      silueta={varianteActual.silueta}
+                      colorHex={colorActual.hex}
+                      anchoCm={varianteActual.ancho_cm}
+                      largoCm={varianteActual.largo_cm}
+                    />
+                  )}
+
                   {imagenVisor && (
                     <img
                       src={imagenVisor}
@@ -1095,16 +1200,17 @@ export default function App() {
                         position: 'absolute',
                         top: '48%',
                         left: '50%',
-                        width: `${Math.min(72, Math.max(18, anchoEstampaPct * 0.85))}%`,
-                        maxHeight: '58%',
+                        width: `${estampaAnchoPx}px`,
+                        height: `${estampaAltoPx}px`,
                         objectFit: 'contain',
                         transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
                         pointerEvents: 'none',
-                        filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.22))',
+                        filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))',
                       }}
                     />
                   )}
                 </div>
+
                 <div
                   style={{
                     position: 'absolute',
@@ -1123,9 +1229,9 @@ export default function App() {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11, fontWeight: 700 }}>
-                <label>Mover X <input type="range" min={-20} max={20} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Mover Y <input type="range" min={-20} max={20} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Ancho ({anchoEstampaPct}%) <input type="range" min={20} max={88} value={anchoEstampaPct} onChange={(e) => setAnchoEstampaPct(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover X <input type="range" min={-25} max={25} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover Y <input type="range" min={-25} max={25} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Ancho ({anchoRealCm.toFixed(0)} cm) <input type="range" min={8} max={maxAnchoEstampaCm} step={1} value={anchoRealCm} onChange={(e) => setAnchoEstampaCm(Number(e.target.value))} style={{ width: '100%' }} /></label>
               </div>
 
               <div>
