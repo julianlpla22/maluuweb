@@ -129,6 +129,65 @@ const restHeaders = {
 const formatoARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
+const quitarFondoImagen = async (src: string, tolerancia: number): Promise<string> => {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(src);
+
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+
+      const corners = [
+        0,
+        (canvas.width - 1) * 4,
+        (canvas.height - 1) * canvas.width * 4,
+        ((canvas.height - 1) * canvas.width + (canvas.width - 1)) * 4,
+      ];
+      let rBg = 0;
+      let gBg = 0;
+      let bBg = 0;
+      let count = 0;
+      for (const idx of corners) {
+        if (data[idx + 3] > 20) {
+          rBg += data[idx];
+          gBg += data[idx + 1];
+          bBg += data[idx + 2];
+          count++;
+        }
+      }
+      if (count === 0) return resolve(src);
+      rBg /= count;
+      gBg /= count;
+      bBg /= count;
+
+      const limite = tolerancia * 2.2;
+      for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3];
+        if (a === 0) continue;
+        const dist = Math.hypot(data[i] - rBg, data[i + 1] - gBg, data[i + 2] - bBg);
+        if (dist <= limite) {
+          data[i + 3] = 0;
+        } else if (dist <= limite * 1.35) {
+          const factor = (dist - limite) / (limite * 0.35);
+          data[i + 3] = Math.round(a * factor);
+        }
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+};
+
 function SiluetaRemera({ silueta, colorHex }: { silueta: SiluetaBase; colorHex: string }) {
   const stroke = colorHex === '#f8fafc' ? '#94a3b8' : 'rgba(15,23,42,0.28)';
   if (silueta === 'baby') {
@@ -187,6 +246,8 @@ export default function App() {
   // Visor cliente
   const [estampaSelId, setEstampaSelId] = useState<string>('');
   const [estampaPropiaUrl, setEstampaPropiaUrl] = useState<string>('');
+  const [toleranciaFondo, setToleranciaFondo] = useState(38);
+  const [procesandoFondo, setProcesandoFondo] = useState(false);
   const [ratioImg, setRatioImg] = useState<number>(1);
   const [estiloActivo, setEstiloActivo] = useState<string>('Clásica');
   const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
@@ -337,6 +398,9 @@ export default function App() {
     };
     img.src = imagenVisor;
   }, [imagenVisor]);
+
+  const factorAnchoVisor = Math.min(1, Math.max(0.68, varianteActual.ancho_cm / 64));
+  const factorLargoVisor = Math.min(1, Math.max(0.72, varianteActual.largo_cm / 80));
 
   const anchoRealCm = (varianteActual.ancho_cm * anchoEstampaPct) / 100;
   const altoRealCm = anchoRealCm * ratioImg;
@@ -896,23 +960,79 @@ export default function App() {
             <aside style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 18, padding: 20, boxShadow: '0 8px 24px rgba(15,23,42,0.08)', display: 'grid', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <h2 style={{ margin: 0, fontSize: 19, color: '#002b8e' }}>Visor de remera</h2>
-                <label style={{ padding: '6px 10px', borderRadius: 8, background: '#002b8e', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                  Subir mi estampa
-                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) setEstampaPropiaUrl(URL.createObjectURL(f)); }} />
-                </label>
-                {guiaTallesUrl && (
-                  <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #002b8e', background: '#eff6ff', color: '#002b8e', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                    {verGuiaTalles ? 'Ocultar guía' : 'Guía talles'}
-                  </button>
-                )}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <label style={{ padding: '6px 10px', borderRadius: 8, background: '#002b8e', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
+                    {estampaPropiaUrl ? 'Cambiar foto' : 'Subir mi estampa'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setEstampaPropiaUrl(URL.createObjectURL(f));
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  {imagenVisor && (
+                    <button
+                      type="button"
+                      disabled={procesandoFondo}
+                      onClick={async () => {
+                        setProcesandoFondo(true);
+                        const limpia = await quitarFondoImagen(imagenVisor, toleranciaFondo);
+                        setEstampaPropiaUrl(limpia);
+                        setProcesandoFondo(false);
+                      }}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                    >
+                      {procesandoFondo ? 'Borrando...' : 'Borrar fondo'}
+                    </button>
+                  )}
+                  {estampaPropiaUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEstampaPropiaUrl('')}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ef4444', background: '#fef2f2', color: '#dc2626', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                    >
+                      Quitar imagen
+                    </button>
+                  )}
+                  {guiaTallesUrl && (
+                    <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #002b8e', background: '#eff6ff', color: '#002b8e', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
+                      {verGuiaTalles ? 'Ocultar guía' : 'Guía talles'}
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {imagenVisor && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                  <span>Tolerancia quitafondo: {toleranciaFondo}</span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={90}
+                    value={toleranciaFondo}
+                    onChange={(e) => setToleranciaFondo(Number(e.target.value))}
+                    style={{ flex: 1 }}
+                  />
+                </div>
+              )}
 
               {verGuiaTalles && guiaTallesUrl && (
                 <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />
               )}
 
-              <div style={{ height: 300, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
-                <div style={{ width: '86%', height: '94%', position: 'relative' }}>
+              <div style={{ height: 310, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
+                <div
+                  style={{
+                    width: `${Math.round(88 * factorAnchoVisor)}%`,
+                    height: `${Math.round(94 * factorLargoVisor)}%`,
+                    position: 'relative',
+                    transition: 'width 0.15s ease, height 0.15s ease',
+                  }}
+                >
                   <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} />
                   {imagenVisor && (
                     <img
@@ -923,7 +1043,7 @@ export default function App() {
                         top: '50%',
                         left: '50%',
                         width: `${anchoEstampaPct}%`,
-                        maxHeight: '68%',
+                        maxHeight: '72%',
                         objectFit: 'contain',
                         transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
                         pointerEvents: 'none',
@@ -932,7 +1052,7 @@ export default function App() {
                   )}
                 </div>
                 <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.86)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
-                  Estampa: {medidaResumen}
+                  {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}
                 </div>
               </div>
 
