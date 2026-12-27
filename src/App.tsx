@@ -93,9 +93,11 @@ const VARIANTES_DEFAULT: VarianteRemera[] = [
   { id: 'clas-xl', estilo: 'Clásica', talle: 'XL', silueta: 'clasico', ancho_cm: 59, largo_cm: 76, precio_remera: 15500 },
   { id: 'clas-xxl', estilo: 'Clásica', talle: 'XXL', silueta: 'clasico', ancho_cm: 62, largo_cm: 78, precio_remera: 16500 },
   { id: 'esp-3xl', estilo: 'Talles especiales', talle: '3XL', silueta: 'clasico', ancho_cm: 66, largo_cm: 81, precio_remera: 18500 },
-  { id: 'over-l', estilo: 'Oversize', talle: 'L', silueta: 'oversize', ancho_cm: 60, largo_cm: 76, precio_remera: 17000 },
-  { id: 'over-xl', estilo: 'Oversize', talle: 'XL', silueta: 'oversize', ancho_cm: 64, largo_cm: 79, precio_remera: 18000 },
-  { id: 'over-xxl', estilo: 'Oversize', talle: 'XXL', silueta: 'oversize', ancho_cm: 68, largo_cm: 82, precio_remera: 19500 },
+  { id: 'over-s', estilo: 'Oversize', talle: 'S', silueta: 'oversize', ancho_cm: 55, largo_cm: 65, precio_remera: 16000 },
+  { id: 'over-m', estilo: 'Oversize', talle: 'M', silueta: 'oversize', ancho_cm: 57, largo_cm: 67, precio_remera: 16500 },
+  { id: 'over-l', estilo: 'Oversize', talle: 'L', silueta: 'oversize', ancho_cm: 59, largo_cm: 69, precio_remera: 17000 },
+  { id: 'over-xl', estilo: 'Oversize', talle: 'XL', silueta: 'oversize', ancho_cm: 62, largo_cm: 73, precio_remera: 18000 },
+  { id: 'over-xxl', estilo: 'Oversize', talle: 'XXL', silueta: 'oversize', ancho_cm: 63, largo_cm: 74, precio_remera: 19500 },
   { id: 'baby-u', estilo: 'Baby tee', talle: 'Único', silueta: 'baby', ancho_cm: 42, largo_cm: 50, precio_remera: 13500 },
   { id: 'nino-8', estilo: 'Niño', talle: '8', silueta: 'nino', ancho_cm: 40, largo_cm: 54, precio_remera: 12000 },
   { id: 'j30-l', estilo: '30/1', talle: 'L', silueta: 'mujer', ancho_cm: 48, largo_cm: 65, precio_remera: 14500 },
@@ -188,6 +190,7 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
   });
 };
 
+// Coordenadas normalizadas del torso (costura a costura, sin mangas) en un viewBox 360 x H
 function SiluetaRemera({
   silueta,
   colorHex,
@@ -202,27 +205,34 @@ function SiluetaRemera({
   const isLight = colorHex.toLowerCase() === '#f8fafc' || colorHex.toLowerCase() === '#ffffff';
   const stroke = isLight ? '#64748b' : 'rgba(15,23,42,0.48)';
 
-  const mangaX = silueta === 'oversize' ? 16 : silueta === 'baby' ? 54 : 38;
-  const baseW = Math.max(40, anchoCm || 54);
-  const baseH = Math.max(45, largoCm || 74);
-  const vbW = 320;
-  const vbH = Math.max(220, Math.min(430, Math.round((baseH / baseW) * 235)));
-  const largoCaja = silueta === 'baby' ? Math.min(vbH - 12, 225) : vbH - 14;
-  const cinturaOffset = silueta === 'mujer' ? -10 : 0;
+  const vbW = 360;
+  const ratio = Math.max(0.85, Math.min(1.45, (largoCm || 74) / Math.max(40, anchoCm || 54)));
+  const vbH = Math.round(285 * ratio);
+
+  // Torso centrado entre x=90 y x=270 (ancho torso = 180 unidades)
+  const torsoLeft = 90;
+  const torsoRight = 270;
+  const mangaExt = silueta === 'oversize' ? 20 : silueta === 'baby' ? 54 : 36;
+  const mangaYTop = Math.round(vbH * 0.16);
+  const mangaYBot = Math.round(vbH * 0.33);
+  const axilaY = Math.round(vbH * 0.35);
+  const ruedoY = silueta === 'baby' ? Math.round(vbH * 0.72) : vbH - 14;
+  const cintura = silueta === 'mujer' ? -10 : 0;
+
   const gradId = `remera-luz-${silueta}`;
   const neckId = `remera-cuello-${silueta}`;
 
   const pathD = `
-    M 118 22
-    Q 160 ${silueta === 'mujer' ? 54 : 44} 202 22
-    L ${vbW - mangaX} ${Math.round(vbH * 0.16)}
-    L ${vbW - (mangaX - 18)} ${Math.round(vbH * 0.27)}
-    L ${236 - cinturaOffset} ${Math.round(vbH * 0.29)}
-    L ${242 + cinturaOffset} ${largoCaja}
-    Q 160 ${largoCaja + 10} ${78 - cinturaOffset} ${largoCaja}
-    L ${84 + cinturaOffset} ${Math.round(vbH * 0.29)}
-    L ${mangaX - 18} ${Math.round(vbH * 0.27)}
-    L ${mangaX} ${Math.round(vbH * 0.16)}
+    M 142 22
+    Q 180 ${silueta === 'mujer' ? 54 : 45} 218 22
+    L ${vbW - mangaExt} ${mangaYTop}
+    L ${vbW - (mangaExt - 22)} ${mangaYBot}
+    L ${torsoRight} ${axilaY}
+    L ${torsoRight + cintura} ${ruedoY}
+    Q 180 ${ruedoY + 10} ${torsoLeft - cintura} ${ruedoY}
+    L ${torsoLeft} ${axilaY}
+    L ${mangaExt - 22} ${mangaYBot}
+    L ${mangaExt} ${mangaYTop}
     Z
   `;
 
@@ -230,11 +240,11 @@ function SiluetaRemera({
     <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true">
       <defs>
         <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.24" />
-          <stop offset="22%" stopColor="#ffffff" stopOpacity="0.12" />
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.22" />
+          <stop offset="28%" stopColor="#ffffff" stopOpacity="0.10" />
           <stop offset="50%" stopColor="#ffffff" stopOpacity="0.02" />
-          <stop offset="78%" stopColor="#000000" stopOpacity="0.09" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.28" />
+          <stop offset="72%" stopColor="#000000" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.25" />
         </linearGradient>
         <linearGradient id={neckId} x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#000000" stopOpacity="0.38" />
@@ -245,22 +255,25 @@ function SiluetaRemera({
       <path d={pathD} fill={colorHex} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
       <path d={pathD} fill={`url(#${gradId})`} pointerEvents="none" />
 
+      {/* Guía sutil de costura a costura (torso) */}
+      <line
+        x1={torsoLeft}
+        y1={axilaY}
+        x2={torsoRight}
+        y2={axilaY}
+        stroke={isLight ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.14)'}
+        strokeWidth="1.5"
+        strokeDasharray="4 4"
+      />
+
       <path
-        d="M 116 22 Q 160 56 204 22"
+        d="M 140 22 Q 180 56 220 22"
         fill="none"
         stroke={isLight ? '#475569' : 'rgba(255,255,255,0.24)'}
         strokeWidth="7"
         strokeLinecap="round"
       />
-      <path d="M 122 25 Q 160 50 198 25" fill={`url(#${neckId})`} opacity="0.55" />
-
-      <path
-        d={`M ${84 + cinturaOffset} ${largoCaja - 10} Q 160 ${largoCaja} ${236 - cinturaOffset} ${largoCaja - 10}`}
-        fill="none"
-        stroke={isLight ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.16)'}
-        strokeWidth="2"
-        strokeDasharray="5 4"
-      />
+      <path d="M 146 25 Q 180 50 214 25" fill={`url(#${neckId})`} opacity="0.55" />
     </svg>
   );
 }
@@ -277,7 +290,7 @@ export default function App() {
   const [fotosEstilos, setFotosEstilos] = useState<Record<string, string>>({});
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
-  const [precioPorCm2, setPrecioPorCm2] = useState(14);
+  const [precioPorCm2, setPrecioPorCm2] = useState(6);
   const [pedidos, setPedidos] = useState<PedidoGuardado[]>([]);
   const [cargando, setCargando] = useState(true);
 
@@ -331,8 +344,8 @@ export default function App() {
   const [varEstilo, setVarEstilo] = useState('Oversize');
   const [varTalle, setVarTalle] = useState('XL');
   const [varSilueta, setVarSilueta] = useState<SiluetaBase>('oversize');
-  const [varAncho, setVarAncho] = useState('64');
-  const [varLargo, setVarLargo] = useState('79');
+  const [varAncho, setVarAncho] = useState('62');
+  const [varLargo, setVarLargo] = useState('73');
   const [varPrecio, setVarPrecio] = useState('18000');
   const [colorNuevoNombre, setColorNuevoNombre] = useState('');
   const [colorNuevoHex, setColorNuevoHex] = useState('#f59e0b');
@@ -389,9 +402,7 @@ export default function App() {
   useEffect(() => {
     const el = visorRef.current;
     if (!el) return;
-    const update = () => {
-      setVisorBox({ width: el.clientWidth || 420, height: el.clientHeight || 360 });
-    };
+    const update = () => setVisorBox({ width: el.clientWidth || 420, height: el.clientHeight || 360 });
     update();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(update);
@@ -454,15 +465,18 @@ export default function App() {
         setRatioImg(ratio);
         setAltoEstampaCm((prev) => {
           const calc = Number((anchoEstampaCm * ratio).toFixed(1));
-          return bloquearProporcion ? Math.min(70, Math.max(8, calc)) : prev;
+          return bloquearProporcion ? Math.min(varianteActual.largo_cm, Math.max(8, calc)) : prev;
         });
       }
     };
     img.src = imagenVisor;
   }, [imagenVisor]);
 
-  const maxAnchoEstampaCm = Math.max(18, varianteActual.ancho_cm);
-  const maxAltoEstampaCm = Math.max(20, varianteActual.largo_cm);
+  // Límites reales del torso (costura a costura, sin mangas)
+  const torsoAnchoCm = Math.max(25, varianteActual.ancho_cm);
+  const torsoLargoCm = Math.max(30, varianteActual.largo_cm);
+  const maxAnchoEstampaCm = Math.max(14, torsoAnchoCm - 2);
+  const maxAltoEstampaCm = Math.max(16, torsoLargoCm - 6);
 
   const anchoRealCm = Math.min(maxAnchoEstampaCm, Math.max(8, anchoEstampaCm));
   const altoRealCm = Math.min(
@@ -470,18 +484,20 @@ export default function App() {
     Math.max(8, bloquearProporcion ? anchoRealCm * ratioImg : altoEstampaCm)
   );
 
-  // Escala sincronizada al tamaño disponible del visor para que la remera nunca desborde
-  const escalaW = (visorBox.width * 0.78) / Math.max(30, varianteActual.ancho_cm);
-  const escalaH = (visorBox.height * 0.82) / Math.max(35, varianteActual.largo_cm);
+  // El dibujo completo con mangas ocupa ~1.56x el ancho del torso
+  const factorMangaTotal = varianteActual.silueta === 'oversize' ? 1.66 : 1.54;
+  const escalaW = (visorBox.width * 0.88) / (torsoAnchoCm * factorMangaTotal);
+  const escalaH = (visorBox.height * 0.84) / torsoLargoCm;
   const pxPorCm = Math.max(1.8, Math.min(escalaW, escalaH));
 
-  const remeraAnchoPx = Math.round(varianteActual.ancho_cm * pxPorCm);
-  const remeraLargoPx = Math.round(varianteActual.largo_cm * pxPorCm);
+  const torsoAnchoPx = Math.round(torsoAnchoCm * pxPorCm);
+  const remeraAnchoPx = Math.round(torsoAnchoPx * factorMangaTotal);
+  const remeraLargoPx = Math.round(torsoLargoCm * pxPorCm);
   const estampaAnchoPx = Math.round(anchoRealCm * pxPorCm);
   const estampaAltoPx = Math.round(altoRealCm * pxPorCm);
 
-  const maxOffsetXPx = Math.max(0, (remeraAnchoPx - estampaAnchoPx) * 0.45);
-  const maxOffsetYPx = Math.max(0, (remeraLargoPx - estampaAltoPx) * 0.36);
+  const maxOffsetXPx = Math.max(0, (torsoAnchoPx - estampaAnchoPx) * 0.48);
+  const maxOffsetYPx = Math.max(0, (remeraLargoPx - estampaAltoPx) * 0.34);
   const offsetXPx = (posX / 25) * maxOffsetXPx;
   const offsetYPx = (posY / 25) * maxOffsetYPx;
 
@@ -695,7 +711,7 @@ export default function App() {
     [
       'Hola MA LU! Pedido confirmado:',
       `• Estampa: ${estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección'}`,
-      `• Estilo / Talle: ${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
+      `• Estilo / Talle: ${varianteActual.estilo} ${varianteActual.talle} (torso ${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
       `• Color remera: ${colorActual.nombre}`,
       `• Medida estampa: ${medidaResumen}`,
       `• Encuadre: X=${posX}%, Y=${posY}%`,
@@ -852,45 +868,18 @@ export default function App() {
                 <div style={{ display: 'grid', gap: 18 }}>
                   <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo (opcional, blanca lisa PNG/JPG)</h2>
-                    <div style={{ fontSize: 12, color: '#cbd5e1' }}>
-                      Subí una foto de remera blanca lisa de frente para cada estilo (Clásica, Oversize, Baby tee, etc.). El visor la tiñe con el color que elija el cliente.
-                    </div>
                     <div style={{ display: 'grid', gap: 8 }}>
                       {estilosDisponibles.map((est) => (
                         <div key={est} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10 }}>
                           <strong>{est}</strong>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                            {fotosEstilos[est] && (
-                              <img src={fotosEstilos[est]} alt={est} style={{ width: 42, height: 48, objectFit: 'contain', background: '#e2e8f0', borderRadius: 6 }} />
-                            )}
+                            {fotosEstilos[est] && <img src={fotosEstilos[est]} alt={est} style={{ width: 42, height: 48, objectFit: 'contain', background: '#e2e8f0', borderRadius: 6 }} />}
                             <label style={{ padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
                               {fotosEstilos[est] ? 'Cambiar foto' : 'Subir foto'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                style={{ display: 'none' }}
-                                disabled={subiendoFoto}
-                                onChange={async (e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) {
-                                    const url = await subirFotoBucket(f, `estilo-${est.replace(/\s+/g, '-')}`);
-                                    if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url });
-                                  }
-                                }}
-                              />
+                              <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, `estilo-${est.replace(/\s+/g, '-')}`); if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url }); } }} />
                             </label>
                             {fotosEstilos[est] && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const next = { ...fotosEstilos };
-                                  delete next[est];
-                                  guardarFotosEstilos(next);
-                                }}
-                                style={btnRojo}
-                              >
-                                Quitar
-                              </button>
+                              <button type="button" onClick={() => { const next = { ...fotosEstilos }; delete next[est]; guardarFotosEstilos(next); }} style={btnRojo}>Quitar</button>
                             )}
                           </div>
                         </div>
@@ -918,7 +907,7 @@ export default function App() {
                   </form>
 
                   <form onSubmit={agregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Estilos y talles (S–XXL, especiales, 30/1, oversize)</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Estilos y talles (medida de torso: costura a costura)</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                       <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo (ej: Oversize)" style={inputDark} />
                       <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle (ej: XXL / 3XL)" style={inputDark} />
@@ -929,7 +918,7 @@ export default function App() {
                         <option value="baby">Silueta Baby tee</option>
                         <option value="nino">Silueta Niño</option>
                       </select>
-                      <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Ancho cm" style={inputDark} />
+                      <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Torso ancho cm" style={inputDark} />
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
                       <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio remera $" style={inputDark} />
                     </div>
@@ -939,7 +928,7 @@ export default function App() {
                       {variantes.map((v) => (
                         <div key={v.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
                           <strong>{v.estilo} · {v.talle}</strong>
-                          <label style={{ fontSize: 12 }}>Ancho: <input type="number" value={v.ancho_cm} onChange={(e) => actualizarCampoVariante(v.id, 'ancho_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
+                          <label style={{ fontSize: 12 }}>Torso: <input type="number" value={v.ancho_cm} onChange={(e) => actualizarCampoVariante(v.id, 'ancho_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
                           <label style={{ fontSize: 12 }}>Largo: <input type="number" value={v.largo_cm} onChange={(e) => actualizarCampoVariante(v.id, 'largo_cm', Number(e.target.value) || 0)} style={{ width: 62, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /> cm</label>
                           <label style={{ fontSize: 12 }}>Precio $: <input type="number" value={v.precio_remera} onChange={(e) => actualizarCampoVariante(v.id, 'precio_remera', Number(e.target.value) || 0)} style={{ width: 86, ...inputDark, display: 'inline-block', padding: '4px 6px' }} /></label>
                           <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
@@ -1166,14 +1155,7 @@ export default function App() {
               {imagenVisor && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}>
                   <span>Tolerancia quitafondo: {toleranciaFondo}</span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={90}
-                    value={toleranciaFondo}
-                    onChange={(e) => setToleranciaFondo(Number(e.target.value))}
-                    style={{ flex: 1 }}
-                  />
+                  <input type="range" min={10} max={90} value={toleranciaFondo} onChange={(e) => setToleranciaFondo(Number(e.target.value))} style={{ flex: 1 }} />
                 </div>
               )}
 
@@ -1206,11 +1188,7 @@ export default function App() {
                 >
                   {fotoEstiloActual ? (
                     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-                      <img
-                        src={fotoEstiloActual}
-                        alt={varianteActual.estilo}
-                        style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                      />
+                      <img src={fotoEstiloActual} alt={varianteActual.estilo} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
                       <div
                         style={{
                           position: 'absolute',
@@ -1239,23 +1217,35 @@ export default function App() {
                     />
                   )}
 
-                  {imagenVisor && (
-                    <img
-                      src={imagenVisor}
-                      alt="Estampa en remera"
-                      style={{
-                        position: 'absolute',
-                        top: '50%',
-                        left: '50%',
-                        width: `${estampaAnchoPx}px`,
-                        height: `${estampaAltoPx}px`,
-                        objectFit: bloquearProporcion ? 'contain' : 'fill',
-                        transform: `translate(calc(-50% + ${offsetXPx.toFixed(1)}px), calc(-50% + ${offsetYPx.toFixed(1)}px))`,
-                        pointerEvents: 'none',
-                        filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))',
-                      }}
-                    />
-                  )}
+                  {/* Caja de referencia del torso (costura a costura) */}
+                  <div
+                    style={{
+                      position: 'relative',
+                      width: `${torsoAnchoPx}px`,
+                      height: '100%',
+                      marginTop: `-${remeraLargoPx}px`,
+                      pointerEvents: 'none',
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    {imagenVisor && (
+                      <img
+                        src={imagenVisor}
+                        alt="Estampa en remera"
+                        style={{
+                          position: 'absolute',
+                          top: '50%',
+                          left: '50%',
+                          width: `${estampaAnchoPx}px`,
+                          height: `${estampaAltoPx}px`,
+                          objectFit: bloquearProporcion ? 'contain' : 'fill',
+                          transform: `translate(calc(-50% + ${offsetXPx.toFixed(1)}px), calc(-50% + ${offsetYPx.toFixed(1)}px))`,
+                          filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))',
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
 
                 <div
@@ -1271,12 +1261,12 @@ export default function App() {
                     fontWeight: 800,
                   }}
                 >
-                  {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}
+                  Torso {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}
                 </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de estampa sincronizada</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de estampa (sobre torso)</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1304,27 +1294,11 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
                 <label>
                   Ancho ({anchoRealCm.toFixed(1)} cm)
-                  <input
-                    type="range"
-                    min={8}
-                    max={maxAnchoEstampaCm}
-                    step={0.5}
-                    value={anchoRealCm}
-                    onChange={(e) => onCambiarAnchoCm(Number(e.target.value))}
-                    style={{ width: '100%' }}
-                  />
+                  <input type="range" min={8} max={maxAnchoEstampaCm} step={0.5} value={anchoRealCm} onChange={(e) => onCambiarAnchoCm(Number(e.target.value))} style={{ width: '100%' }} />
                 </label>
                 <label>
                   Largo ({altoRealCm.toFixed(1)} cm)
-                  <input
-                    type="range"
-                    min={8}
-                    max={maxAltoEstampaCm}
-                    step={0.5}
-                    value={altoRealCm}
-                    onChange={(e) => onCambiarAltoCm(Number(e.target.value))}
-                    style={{ width: '100%' }}
-                  />
+                  <input type="range" min={8} max={maxAltoEstampaCm} step={0.5} value={altoRealCm} onChange={(e) => onCambiarAltoCm(Number(e.target.value))} style={{ width: '100%' }} />
                 </label>
                 <label>
                   Mover X ({posX}%)
@@ -1357,7 +1331,7 @@ export default function App() {
               </div>
 
               <div>
-                <label style={labelLight}>Talle y medidas reales (Ancho × Largo)</label>
+                <label style={labelLight}>Talle y medidas reales (Torso × Largo)</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {variantesDelEstilo.map((v) => (
                     <button
