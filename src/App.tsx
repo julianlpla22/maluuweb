@@ -315,6 +315,10 @@ export default function App() {
   const visorRef = useRef<HTMLDivElement | null>(null);
   const [visorBox, setVisorBox] = useState({ width: 440, height: 420 });
 
+  // Arrastre directo en portada
+  const [arrastrarPortada, setArrastrarPortada] = useState(false);
+  const dragRef = useRef<{ target: 'logo' | 'redes'; startX: number; startY: number; origX: number; origY: number } | null>(null);
+
   const [mostrarAdmin, setMostrarAdmin] = useState(() => typeof window !== 'undefined' && window.location.hash === '#admin');
   const [adminTab, setAdminTab] = useState<'estampas' | 'productos' | 'estilos' | 'portada' | 'pedidos'>('estampas');
   const [autenticado, setAutenticado] = useState(false);
@@ -417,6 +421,23 @@ export default function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [seccion]);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      const dx = Math.max(-240, Math.min(240, dragRef.current.origX + (e.clientX - dragRef.current.startX)));
+      const dy = Math.max(-90, Math.min(90, dragRef.current.origY + (e.clientY - dragRef.current.startY)));
+      setPortada((prev) =>
+        dragRef.current?.target === 'logo'
+          ? { ...prev, logoX: Math.round(dx), logoY: Math.round(dy) }
+          : { ...prev, redesX: Math.round(dx), redesY: Math.round(dy) }
+      );
+    };
+    const onUp = () => { dragRef.current = null; };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+  }, []);
 
   const estilosDisponibles = useMemo(() => Array.from(new Set(variantes.map((v) => v.estilo))), [variantes]);
   const variantesDelEstilo = useMemo(() => variantes.filter((v) => v.estilo === estiloActivo), [variantes, estiloActivo]);
@@ -600,6 +621,7 @@ export default function App() {
     } else {
       await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
     }
+    setMensajeAdmin('Registro borrado.');
     await cargarTodo();
   };
 
@@ -669,50 +691,89 @@ export default function App() {
               {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{(subiendoFoto || guardando) ? '⏳ ' : ''}{mensajeAdmin}</div>}
 
               {adminTab === 'portada' && (
-                <form onSubmit={guardarPortadaCompleta} style={{ display: 'grid', gap: 18 }}>
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Textos y posición de la portada</h2>
-                    <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título principal" style={inputDark} />
-                    <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo / dirección" style={inputDark} />
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, fontWeight: 700 }}>Alineación:</span>
-                      {(['left', 'center', 'right'] as const).map((al) => (
-                        <button key={al} type="button" onClick={() => setPortada({ ...portada, alineacion: al })} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: portada.alineacion === al ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
-                          {al === 'left' ? 'Izquierda' : al === 'center' ? 'Centro' : 'Derecha'}
-                        </button>
+                <div style={{ display: 'grid', gap: 18 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, background: '#1e293b', padding: 14, borderRadius: 14 }}>
+                    <strong style={{ fontSize: 14 }}>Arrastrar logo y redes directo sobre la portada:</strong>
+                    <button type="button" onClick={() => setArrastrarPortada((v) => !v)} style={{ padding: '7px 14px', borderRadius: 9, border: 'none', background: arrastrarPortada ? '#22c55e' : '#2563eb', color: arrastrarPortada ? '#052e16' : '#fff', fontWeight: 900, cursor: 'pointer' }}>
+                      {arrastrarPortada ? 'Modo arrastrar: ON' : 'Activar arrastrar'}
+                    </button>
+                  </div>
+
+                  {/* Vista previa interactiva de portada */}
+                  <header style={{ background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)', color: '#fff', padding: '24px 16px', borderRadius: 14, overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', textAlign: portada.alineacion }}>
+                      <img
+                        src={LOGO_SRC}
+                        alt="Logo"
+                        onPointerDown={(e) => { if (!arrastrarPortada) return; e.currentTarget.setPointerCapture(e.pointerId); dragRef.current = { target: 'logo', startX: e.clientX, startY: e.clientY, origX: portada.logoX, origY: portada.logoY }; }}
+                        style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', background: '#fdf6dc', transform: `translate(${portada.logoX}px, ${portada.logoY}px)`, cursor: arrastrarPortada ? 'grab' : 'default', border: arrastrarPortada ? '2px dashed #fde047' : 'none' }}
+                      />
+                      <div style={{ fontWeight: 900, fontSize: 20, marginTop: 8 }}>{portada.titulo}</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10, transform: `translate(${portada.redesX}px, ${portada.redesY}px)`, cursor: arrastrarPortada ? 'grab' : 'default', padding: arrastrarPortada ? 6 : 0, border: arrastrarPortada ? '2px dashed #fde047' : 'none', borderRadius: 12 }}
+                        onPointerDown={(e) => { if (!arrastrarPortada) return; dragRef.current = { target: 'redes', startX: e.clientX, startY: e.clientY, origX: portada.redesX, origY: portada.redesY }; }}
+                      >
+                        {portada.redes.map((red) => (
+                          <span key={red.id} style={socialLink}>
+                            <span style={{ ...circleIcon, background: red.colorHex }}>
+                              {esUrlImagen(red.icono) ? <img src={red.icono} alt={red.label} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : red.icono}
+                            </span>
+                            <span>{red.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </header>
+
+                  <form onSubmit={guardarPortadaCompleta} style={{ display: 'grid', gap: 16 }}>
+                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                      <h2 style={{ margin: 0, fontSize: 17 }}>Textos y posición de la portada</h2>
+                      <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título principal" style={inputDark} />
+                      <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo / dirección" style={inputDark} />
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12, fontWeight: 700 }}>Alineación:</span>
+                        {(['left', 'center', 'right'] as const).map((al) => (
+                          <button key={al} type="button" onClick={() => setPortada({ ...portada, alineacion: al })} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: portada.alineacion === al ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+                            {al === 'left' ? 'Izquierda' : al === 'center' ? 'Centro' : 'Derecha'}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
+                        <label>Logo X ({portada.logoX}px)<input type="range" min={-240} max={240} value={portada.logoX} onChange={(e) => setPortada({ ...portada, logoX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                        <label>Logo Y ({portada.logoY}px)<input type="range" min={-90} max={90} value={portada.logoY} onChange={(e) => setPortada({ ...portada, logoY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                        <label>Redes X ({portada.redesX}px)<input type="range" min={-240} max={240} value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                        <label>Redes Y ({portada.redesY}px)<input type="range" min={-90} max={90} value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                      </div>
+                    </div>
+
+                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                      <h2 style={{ margin: 0, fontSize: 17 }}>Redes (emoji/texto, subir logo, link y orden)</h2>
+                      {portada.redes.map((red, idx) => (
+                        <div key={red.id} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr auto 60px auto', gap: 8, alignItems: 'center', background: '#0f172a', padding: 10, borderRadius: 10 }}>
+                          <input value={red.icono} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, icono: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="💬 o URL" style={inputDark} />
+                          <input value={red.label} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, label: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Texto / teléfono" style={inputDark} />
+                          <input value={red.url} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, url: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Link" style={inputDark} />
+                          <label style={{ padding: '7px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                            Subir logo
+                            <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, `red-${red.id}`); if (url) { const next = [...portada.redes]; next[idx] = { ...red, icono: url }; setPortada({ ...portada, redes: next }); } } }} />
+                          </label>
+                          <input type="color" value={red.colorHex} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, colorHex: e.target.value }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%', height: 36, border: 'none', background: 'transparent' }} />
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button type="button" onClick={() => moverRedOrden(idx, -1)} style={btnSecundario}>↑</button>
+                            <button type="button" onClick={() => moverRedOrden(idx, 1)} style={btnSecundario}>↓</button>
+                          </div>
+                        </div>
                       ))}
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
-                      <label>Logo X ({portada.logoX}px)<input type="range" min={-160} max={160} value={portada.logoX} onChange={(e) => setPortada({ ...portada, logoX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-                      <label>Logo Y ({portada.logoY}px)<input type="range" min={-60} max={60} value={portada.logoY} onChange={(e) => setPortada({ ...portada, logoY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-                      <label>Redes X ({portada.redesX}px)<input type="range" min={-160} max={160} value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-                      <label>Redes Y ({portada.redesY}px)<input type="range" min={-60} max={60} value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+
+                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                      <h2 style={{ margin: 0, fontSize: 17 }}>Video de portada, precios y mail</h2>
+                      <input type="file" accept="video/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'portada-video'); if (url) setVideoPortadaUrl(url); } }} />
+                      <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4 (opcional)" style={inputDark} />
+                      <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
+                      <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail" style={inputDark} />
+                      <button type="submit" disabled={subiendoFoto || guardando} style={btnVerde}>Guardar portada</button>
                     </div>
-                  </div>
-
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Redes (logo emoji/texto editable, link y orden)</h2>
-                    {portada.redes.map((red, idx) => (
-                      <div key={red.id} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1fr 70px auto', gap: 8, alignItems: 'center', background: '#0f172a', padding: 10, borderRadius: 10 }}>
-                        <input value={red.icono} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, icono: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="💬 / IG" style={inputDark} />
-                        <input value={red.label} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, label: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Texto / teléfono" style={inputDark} />
-                        <input value={red.url} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, url: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Link" style={inputDark} />
-                        <input type="color" value={red.colorHex} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, colorHex: e.target.value }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%', height: 36, border: 'none', background: 'transparent' }} />
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button type="button" onClick={() => moverRedOrden(idx, -1)} style={btnSecundario}>↑</button>
-                          <button type="button" onClick={() => moverRedOrden(idx, 1)} style={btnSecundario}>↓</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Video de portada, precios y mail</h2>
-                    <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4 (opcional)" style={inputDark} />
-                    <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
-                    <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail" style={inputDark} />
-                    <button type="submit" disabled={subiendoFoto || guardando} style={btnVerde}>Guardar portada</button>
-                  </div>
+                  </form>
 
                   <div style={{ display: 'grid', gap: 8 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Reseñas de clientes ({resenas.length})</h2>
@@ -723,7 +784,38 @@ export default function App() {
                       </div>
                     ))}
                   </div>
-                </form>
+                </div>
+              )}
+
+              {adminTab === 'productos' && (
+                <div style={{ display: 'grid', gap: 18 }}>
+                  <form onSubmit={guardarProducto} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>{editProdId ? 'Editar producto' : 'Nuevo producto'}</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                      <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
+                      <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>{CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                      <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio" style={inputDark} />
+                      <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta" style={inputDark} />
+                    </div>
+                    <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
+                    <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>{editProdId ? 'Guardar cambios' : 'Guardar producto'}</button>
+                      {editProdId && <button type="button" onClick={() => { setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setImagenUrl(''); }} style={btnSecundario}>Cancelar</button>}
+                    </div>
+                  </form>
+
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {productos.map((p) => (
+                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
+                        {p.imagen_url && <img src={p.imagen_url} alt={p.nombre} style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6 }} />}
+                        <div style={{ flex: 1 }}><strong>{p.nombre || '(Sin nombre)'}</strong> · {p.categoria} · {p.precio || 'Sin precio'}</div>
+                        <button type="button" onClick={() => { setEditProdId(p.id); setNombre(p.nombre || ''); setCategoria(p.categoria); setDescripcion(p.descripcion || ''); setPrecio(p.precio || ''); setBadge(p.badge || ''); setImagenUrl(p.imagen_url || ''); }} style={btnAzul}>Editar</button>
+                        <button type="button" onClick={() => borrarRegistro('productos', p.id)} style={btnRojo}>Borrar</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {adminTab === 'estampas' && (
@@ -732,12 +824,8 @@ export default function App() {
                     <h2 style={{ margin: 0, fontSize: 17 }}>Subir estampa y elegir carpeta destino</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
-                      <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
-                        <option value="Semitono">Semitono</option><option value="Entera">Entera</option>
-                      </select>
-                      <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>
-                        {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
-                      </select>
+                      <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
+                      <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>{subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
                     </div>
                     <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar estampa</button>
@@ -746,7 +834,7 @@ export default function App() {
                   <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas de {estGrupo}</h2>
                     <form onSubmit={crearCarpeta} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta (ej: Futbolistas, Cantantes)" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
+                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
                       <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear carpeta</button>
                     </form>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -784,31 +872,12 @@ export default function App() {
                         <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
                         {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
                         <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion}</div>
-                        <select value={est.subseccion} onChange={(e) => moverEstampa(est.id, est.tipo, e.target.value)} style={{ ...inputDark, width: 150, padding: '6px 8px', fontSize: 12 }}>
-                          {subsecciones.filter((s) => s.grupo === est.tipo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
-                        </select>
+                        <select value={est.subseccion} onChange={(e) => moverEstampa(est.id, est.tipo, e.target.value)} style={{ ...inputDark, width: 150, padding: '6px 8px', fontSize: 12 }}>{subsecciones.filter((s) => s.grupo === est.tipo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
                         <button type="button" onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
                         <button type="button" onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {adminTab === 'productos' && (
-                <div style={{ display: 'grid', gap: 18 }}>
-                  <form onSubmit={guardarProducto} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>{editProdId ? 'Editar producto' : 'Nuevo producto'}</h2>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-                      <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
-                      <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>{CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-                      <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio" style={inputDark} />
-                      <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta" style={inputDark} />
-                    </div>
-                    <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
-                    <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
-                    <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar producto</button>
-                  </form>
                 </div>
               )}
 
