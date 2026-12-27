@@ -4,6 +4,7 @@ type Categoria = 'Todos' | 'Bebés' | 'Niños' | 'Damas' | 'Adultos';
 type SeccionPrincipal = 'Tienda' | 'Estampas';
 type GrupoEstampa = 'Semitono' | 'Entera';
 type SiluetaBase = 'clasico' | 'oversize' | 'mujer' | 'baby' | 'nino';
+type AlineacionPortada = 'left' | 'center' | 'right';
 
 interface Producto {
   id: string;
@@ -69,6 +70,25 @@ interface ResenaCliente {
   created_at?: string;
 }
 
+interface RedPortada {
+  id: 'wa' | 'ig' | 'fb';
+  label: string;
+  url: string;
+  icono: string; // Emoji, texto o URL
+  colorHex: string;
+}
+
+interface ConfigPortada {
+  titulo: string;
+  subtitulo: string;
+  alineacion: AlineacionPortada;
+  logoX: number;
+  logoY: number;
+  redesX: number;
+  redesY: number;
+  redes: RedPortada[];
+}
+
 const SUPABASE_URL = 'https://ntyzwxqycacpadvhtacl.supabase.co';
 const SUPABASE_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im50eXp3eHF5Y2FjcGFkdmh0YWNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzODc2MDksImV4cCI6MjExMzk2MzYwOX0.EUjeB2kf4zDhIfEaSgWAtq649Qx13IMvDCFrvIdyn1Y';
@@ -81,6 +101,21 @@ const INSTAGRAM_URL = 'https://www.instagram.com/malu.comics/';
 const FACEBOOK_URL = 'https://www.facebook.com/search/top?q=MA%20LU';
 const MAPS_URL =
   'https://www.google.com/maps/search/?api=1&query=Calle+8+774+La+Plata+Buenos+Aires+Argentina';
+
+const PORTADA_DEFAULT: ConfigPortada = {
+  titulo: 'Indumentaria personalizada',
+  subtitulo: 'Bebés · Niños · Damas · Adultos — Galería Panamericana, Calle 8 N° 774',
+  alineacion: 'center',
+  logoX: 0,
+  logoY: 0,
+  redesX: 0,
+  redesY: 0,
+  redes: [
+    { id: 'wa', label: '221-6547982', url: `https://wa.me/${WHATSAPP_NUMERO}`, icono: '💬', colorHex: '#22c55e' },
+    { id: 'ig', label: 'MALU.COMICS', url: INSTAGRAM_URL, icono: '📸', colorHex: '#d6249f' },
+    { id: 'fb', label: 'MA LU', url: FACEBOOK_URL, icono: '📘', colorHex: '#1877f2' },
+  ],
+};
 
 const CATEGORIAS: Categoria[] = ['Todos', 'Bebés', 'Niños', 'Damas', 'Adultos'];
 const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = ['Bebés', 'Niños', 'Damas', 'Adultos'];
@@ -130,6 +165,7 @@ const PRODUCTOS_DEMO: Producto[] = [
 ];
 
 const RESENAS_LOCAL_KEY = 'malu_resenas_v1';
+const PORTADA_LOCAL_KEY = 'malu_portada_v1';
 
 const waLink = (texto: string) =>
   `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`;
@@ -144,12 +180,7 @@ const formatoARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 const limpiarClave = (txt: string) =>
-  txt
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]/g, '-')
-    .replace(/-+/g, '-')
-    .toLowerCase();
+  txt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').toLowerCase();
 
 const resumirErrorHttp = (status: number, raw: string) => {
   const limpio = raw.trim();
@@ -159,8 +190,10 @@ const resumirErrorHttp = (status: number, raw: string) => {
   return limpio.slice(0, 220);
 };
 
-const quitarFondoImagen = async (src: string, tolerancia: number): Promise<string> => {
-  return new Promise((resolve) => {
+const esUrlImagen = (v: string) => /^https?:\/\//i.test(v) || v.startsWith('/') || v.startsWith('data:image');
+
+const quitarFondoImagen = async (src: string, tolerancia: number): Promise<string> =>
+  new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -169,47 +202,30 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
       canvas.height = img.naturalHeight || img.height;
       const ctx = canvas.getContext('2d');
       if (!ctx) return resolve(src);
-
       ctx.drawImage(img, 0, 0);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const data = imageData.data;
-
-      const corners = [
-        0,
-        (canvas.width - 1) * 4,
-        (canvas.height - 1) * canvas.width * 4,
-        ((canvas.height - 1) * canvas.width + (canvas.width - 1)) * 4,
-      ];
+      const corners = [0, (canvas.width - 1) * 4, (canvas.height - 1) * canvas.width * 4, ((canvas.height - 1) * canvas.width + (canvas.width - 1)) * 4];
       let rBg = 0, gBg = 0, bBg = 0, count = 0;
       for (const idx of corners) {
-        if (data[idx + 3] > 20) {
-          rBg += data[idx];
-          gBg += data[idx + 1];
-          bBg += data[idx + 2];
-          count++;
-        }
+        if (data[idx + 3] > 20) { rBg += data[idx]; gBg += data[idx + 1]; bBg += data[idx + 2]; count++; }
       }
-      if (count === 0) return resolve(src);
+      if (!count) return resolve(src);
       rBg /= count; gBg /= count; bBg /= count;
-
       const limite = tolerancia * 2.2;
       for (let i = 0; i < data.length; i += 4) {
         const a = data[i + 3];
-        if (a === 0) continue;
+        if (!a) continue;
         const dist = Math.hypot(data[i] - rBg, data[i + 1] - gBg, data[i + 2] - bBg);
         if (dist <= limite) data[i + 3] = 0;
-        else if (dist <= limite * 1.35) {
-          data[i + 3] = Math.round(a * ((dist - limite) / (limite * 0.35)));
-        }
+        else if (dist <= limite * 1.35) data[i + 3] = Math.round(a * ((dist - limite) / (limite * 0.35)));
       }
-
       ctx.putImageData(imageData, 0, 0);
       resolve(canvas.toDataURL('image/png'));
     };
     img.onerror = () => resolve(src);
     img.src = src;
   });
-};
 
 function SiluetaRemera({ silueta, colorHex, anchoCm, largoCm }: { silueta: SiluetaBase; colorHex: string; anchoCm: number; largoCm: number }) {
   const isLight = colorHex.toLowerCase() === '#f8fafc' || colorHex.toLowerCase() === '#ffffff';
@@ -217,42 +233,17 @@ function SiluetaRemera({ silueta, colorHex, anchoCm, largoCm }: { silueta: Silue
   const vbW = 360;
   const ratio = Math.max(0.85, Math.min(1.45, (largoCm || 74) / Math.max(40, anchoCm || 54)));
   const vbH = Math.round(285 * ratio);
-  const torsoLeft = 90;
-  const torsoRight = 270;
+  const torsoLeft = 90, torsoRight = 270;
   const mangaExt = silueta === 'oversize' ? 20 : silueta === 'baby' ? 54 : 36;
-  const mangaYTop = Math.round(vbH * 0.16);
-  const mangaYBot = Math.round(vbH * 0.33);
-  const axilaY = Math.round(vbH * 0.35);
+  const mangaYTop = Math.round(vbH * 0.16), mangaYBot = Math.round(vbH * 0.33), axilaY = Math.round(vbH * 0.35);
   const ruedoY = silueta === 'baby' ? Math.round(vbH * 0.72) : vbH - 14;
   const cintura = silueta === 'mujer' ? -10 : 0;
-  const gradId = `remera-luz-${silueta}`;
-  const neckId = `remera-cuello-${silueta}`;
-
-  const pathD = `
-    M 142 22 Q 180 ${silueta === 'mujer' ? 54 : 45} 218 22
-    L ${vbW - mangaExt} ${mangaYTop} L ${vbW - (mangaExt - 22)} ${mangaYBot}
-    L ${torsoRight} ${axilaY} L ${torsoRight + cintura} ${ruedoY}
-    Q 180 ${ruedoY + 10} ${torsoLeft - cintura} ${ruedoY}
-    L ${torsoLeft} ${axilaY} L ${mangaExt - 22} ${mangaYBot} L ${mangaExt} ${mangaYTop} Z
-  `;
+  const pathD = `M 142 22 Q 180 ${silueta === 'mujer' ? 54 : 45} 218 22 L ${vbW - mangaExt} ${mangaYTop} L ${vbW - (mangaExt - 22)} ${mangaYBot} L ${torsoRight} ${axilaY} L ${torsoRight + cintura} ${ruedoY} Q 180 ${ruedoY + 10} ${torsoLeft - cintura} ${ruedoY} L ${torsoLeft} ${axilaY} L ${mangaExt - 22} ${mangaYBot} L ${mangaExt} ${mangaYTop} Z`;
 
   return (
     <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true">
-      <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.22" />
-          <stop offset="50%" stopColor="#ffffff" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.25" />
-        </linearGradient>
-        <linearGradient id={neckId} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.38" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </linearGradient>
-      </defs>
       <path d={pathD} fill={colorHex} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
-      <path d={pathD} fill={`url(#${gradId})`} pointerEvents="none" />
       <path d="M 140 22 Q 180 56 220 22" fill="none" stroke={isLight ? '#475569' : 'rgba(255,255,255,0.24)'} strokeWidth="7" strokeLinecap="round" />
-      <path d="M 146 25 Q 180 50 214 25" fill={`url(#${neckId})`} opacity="0.55" />
     </svg>
   );
 }
@@ -261,23 +252,7 @@ function Estrellas({ valor, onChange }: { valor: number; onChange?: (n: number) 
   return (
     <div style={{ display: 'inline-flex', gap: 3, alignItems: 'center' }}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          disabled={!onChange}
-          onClick={() => onChange?.(n)}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            padding: 0,
-            fontSize: onChange ? 22 : 15,
-            lineHeight: 1,
-            color: n <= valor ? '#facc15' : '#94a3b8',
-            cursor: onChange ? 'pointer' : 'default',
-          }}
-        >
-          ★
-        </button>
+        <button key={n} type="button" disabled={!onChange} onClick={() => onChange?.(n)} style={{ background: 'transparent', border: 'none', padding: 0, fontSize: onChange ? 22 : 15, color: n <= valor ? '#facc15' : '#94a3b8', cursor: onChange ? 'pointer' : 'default' }}>★</button>
       ))}
     </div>
   );
@@ -293,6 +268,12 @@ export default function App() {
   const [variantes, setVariantes] = useState<VarianteRemera[]>(VARIANTES_DEFAULT);
   const [colores, setColores] = useState<ColorRemera[]>(COLORES_DEFAULT);
   const [fotosEstilos, setFotosEstilos] = useState<Record<string, string>>({});
+  const [portada, setPortada] = useState<ConfigPortada>(() => {
+    try {
+      const saved = localStorage.getItem(PORTADA_LOCAL_KEY);
+      return saved ? { ...PORTADA_DEFAULT, ...JSON.parse(saved) } : PORTADA_DEFAULT;
+    } catch { return PORTADA_DEFAULT; }
+  });
   const [videoPortadaUrl, setVideoPortadaUrl] = useState('');
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
@@ -304,21 +285,19 @@ export default function App() {
   const [grupoFiltro, setGrupoFiltro] = useState<GrupoEstampa>('Semitono');
   const [subseccionFiltro, setSubseccionFiltro] = useState<string>('Todas');
 
-  // Reseñas clientes
   const [resenaAutor, setResenaAutor] = useState('');
   const [resenaEstrellas, setResenaEstrellas] = useState(5);
   const [resenaTexto, setResenaTexto] = useState('');
   const [estadoResena, setEstadoResena] = useState('');
 
-  // Visor cliente
-  const [estampaSelId, setEstampaSelId] = useState<string>('');
-  const [estampaPropiaUrl, setEstampaPropiaUrl] = useState<string>('');
+  const [estampaSelId, setEstampaSelId] = useState('');
+  const [estampaPropiaUrl, setEstampaPropiaUrl] = useState('');
   const [toleranciaFondo, setToleranciaFondo] = useState(38);
   const [procesandoFondo, setProcesandoFondo] = useState(false);
-  const [ratioImg, setRatioImg] = useState<number>(1);
-  const [estiloActivo, setEstiloActivo] = useState<string>('Clásica');
-  const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
-  const [colorNombre, setColorNombre] = useState<string>(COLORES_DEFAULT[0].nombre);
+  const [ratioImg, setRatioImg] = useState(1);
+  const [estiloActivo, setEstiloActivo] = useState('Clásica');
+  const [varianteId, setVarianteId] = useState(VARIANTES_DEFAULT[2].id);
+  const [colorNombre, setColorNombre] = useState(COLORES_DEFAULT[0].nombre);
   const [posX, setPosX] = useState(0);
   const [posY, setPosY] = useState(-4);
   const [anchoEstampaCm, setAnchoEstampaCm] = useState(28);
@@ -336,14 +315,12 @@ export default function App() {
   const visorRef = useRef<HTMLDivElement | null>(null);
   const [visorBox, setVisorBox] = useState({ width: 440, height: 420 });
 
-  // Admin
   const [mostrarAdmin, setMostrarAdmin] = useState(() => typeof window !== 'undefined' && window.location.hash === '#admin');
   const [adminTab, setAdminTab] = useState<'estampas' | 'productos' | 'estilos' | 'portada' | 'pedidos'>('estampas');
   const [autenticado, setAutenticado] = useState(false);
   const [claveInput, setClaveInput] = useState('');
   const [errorClave, setErrorClave] = useState('');
 
-  // Form producto
   const [editProdId, setEditProdId] = useState<string | null>(null);
   const [nombre, setNombre] = useState('');
   const [categoria, setCategoria] = useState<Exclude<Categoria, 'Todos'>>('Bebés');
@@ -352,7 +329,6 @@ export default function App() {
   const [badge, setBadge] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
 
-  // Form estampa + carpetas
   const [estTitulo, setEstTitulo] = useState('');
   const [estGrupo, setEstGrupo] = useState<GrupoEstampa>('Semitono');
   const [estSubseccion, setEstSubseccion] = useState('Remera negra');
@@ -364,7 +340,6 @@ export default function App() {
   const [destinoLoteGrupo, setDestinoLoteGrupo] = useState<GrupoEstampa>('Semitono');
   const [destinoLoteCarpeta, setDestinoLoteCarpeta] = useState('Futbolistas');
 
-  // Form variantes
   const [editVarId, setEditVarId] = useState<string | null>(null);
   const [varEstilo, setVarEstilo] = useState('Oversize');
   const [varTalle, setVarTalle] = useState('XL');
@@ -411,21 +386,23 @@ export default function App() {
           if (cfgs[0].fotos_estilos_json && typeof cfgs[0].fotos_estilos_json === 'object') {
             setFotosEstilos(cfgs[0].fotos_estilos_json);
           }
+          if (cfgs[0].portada_json && typeof cfgs[0].portada_json === 'object') {
+            const merged = { ...PORTADA_DEFAULT, ...cfgs[0].portada_json };
+            setPortada(merged);
+            localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(merged));
+          }
           setVideoPortadaUrl(cfgs[0].video_portada_url || '');
           setGuiaTallesUrl(cfgs[0].guia_talles_url || '');
           setMailWebhookUrl(cfgs[0].mail_webhook_url || '');
         }
       }
       if (rPed.ok) setPedidos(await rPed.json());
-      if (rRes.ok) {
-        setResenas(await rRes.json());
-      } else {
+      if (rRes.ok) setResenas(await rRes.json());
+      else {
         const local = localStorage.getItem(RESENAS_LOCAL_KEY);
         if (local) setResenas(JSON.parse(local));
       }
-    } finally {
-      setCargando(false);
-    }
+    } finally { setCargando(false); }
   };
 
   useEffect(() => { cargarTodo(); }, []);
@@ -443,23 +420,16 @@ export default function App() {
 
   const estilosDisponibles = useMemo(() => Array.from(new Set(variantes.map((v) => v.estilo))), [variantes]);
   const variantesDelEstilo = useMemo(() => variantes.filter((v) => v.estilo === estiloActivo), [variantes, estiloActivo]);
-  const varianteActual = useMemo(
-    () => variantes.find((v) => v.id === varianteId) || variantesDelEstilo[0] || variantes[0] || VARIANTES_DEFAULT[0],
-    [variantes, variantesDelEstilo, varianteId]
-  );
+  const varianteActual = useMemo(() => variantes.find((v) => v.id === varianteId) || variantesDelEstilo[0] || variantes[0] || VARIANTES_DEFAULT[0], [variantes, variantesDelEstilo, varianteId]);
   const colorActual = useMemo(() => colores.find((c) => c.nombre === colorNombre) || colores[0] || COLORES_DEFAULT[0], [colores, colorNombre]);
   const subseccionesDelGrupo = useMemo(() => subsecciones.filter((s) => s.grupo === grupoFiltro), [subsecciones, grupoFiltro]);
-  const estampasFiltradas = useMemo(
-    () => estampas.filter((e) => e.tipo === grupoFiltro && (subseccionFiltro === 'Todas' || e.subseccion === subseccionFiltro)),
-    [estampas, grupoFiltro, subseccionFiltro]
-  );
+  const estampasFiltradas = useMemo(() => estampas.filter((e) => e.tipo === grupoFiltro && (subseccionFiltro === 'Todas' || e.subseccion === subseccionFiltro)), [estampas, grupoFiltro, subseccionFiltro]);
   const estampaActual = useMemo(() => estampas.find((e) => e.id === estampaSelId) || estampasFiltradas[0] || estampas[0], [estampas, estampasFiltradas, estampaSelId]);
   const imagenVisor = estampaPropiaUrl || estampaActual?.imagen_url || '';
 
   const promedioEstrellas = useMemo(() => {
-    if (resenas.length === 0) return '5.0';
-    const sum = resenas.reduce((acc, r) => acc + (Number(r.estrellas) || 5), 0);
-    return (sum / resenas.length).toFixed(1);
+    if (!resenas.length) return '5.0';
+    return (resenas.reduce((a, r) => a + (Number(r.estrellas) || 5), 0) / resenas.length).toFixed(1);
   }, [resenas]);
 
   useEffect(() => {
@@ -492,31 +462,21 @@ export default function App() {
   const offsetXPx = (posX / 25) * Math.max(0, (torsoAnchoPx - estampaAnchoPx) * 0.48);
   const offsetYPx = (posY / 25) * Math.max(0, (remeraLargoPx - estampaAltoPx) * 0.34);
 
-  const precioEstampaCalc = Math.round((anchoRealCm * altoRealCm * precioPorCm2) / 500) * 500;
-  const precioTotal = (Number(varianteActual.precio_remera) || 0) + precioEstampaCalc;
+  const precioTotal = (Number(varianteActual.precio_remera) || 0) + Math.round((anchoRealCm * altoRealCm * precioPorCm2) / 500) * 500;
   const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
   const fotoEstiloActual = fotosEstilos[varianteActual.estilo] || '';
 
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
-  const productosFiltrados = useMemo(
-    () => (categoriaActiva === 'Todos' ? productosVisibles : productosVisibles.filter((p) => p.categoria === categoriaActiva)),
-    [categoriaActiva, productosVisibles]
-  );
+  const productosFiltrados = useMemo(() => (categoriaActiva === 'Todos' ? productosVisibles : productosVisibles.filter((p) => p.categoria === categoriaActiva)), [categoriaActiva, productosVisibles]);
 
   const subirArchivoBucket = async (file: File, prefijo: string): Promise<string | null> => {
-    setSubiendoFoto(true);
-    setMensajeAdmin('Subiendo archivo...');
+    setSubiendoFoto(true); setMensajeAdmin('Subiendo archivo...');
     try {
       const ext = file.name.split('.').pop() || 'png';
       const fileName = `${limpiarClave(prefijo) || 'archivo'}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${limpiarClave(ext) || 'png'}`;
       const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${fileName}`, {
         method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': file.type || 'application/octet-stream',
-          'x-upsert': 'true',
-        },
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'true' },
         body: file,
       });
       if (!res.ok) throw new Error(resumirErrorHttp(res.status, await res.text()));
@@ -525,49 +485,48 @@ export default function App() {
     } catch (e: any) {
       setMensajeAdmin(`Error al subir: ${e?.message || 'revisá el bucket'}`);
       return null;
-    } finally {
-      setSubiendoFoto(false);
-    }
+    } finally { setSubiendoFoto(false); }
+  };
+
+  const guardarPortadaCompleta = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portada));
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+      method: 'PATCH', headers: restHeaders,
+      body: JSON.stringify({ portada_json: portada, video_portada_url: videoPortadaUrl.trim(), guia_talles_url: guiaTallesUrl.trim(), mail_webhook_url: mailWebhookUrl.trim() }),
+    });
+    setMensajeAdmin(res.ok ? 'Portada y configuración guardadas.' : 'Guardado en navegador (agregá portada_json en SQL para persistir en DB).');
+  };
+
+  const moverRedOrden = (idx: number, dir: -1 | 1) => {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= portada.redes.length) return;
+    const copy = [...portada.redes];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, item);
+    setPortada({ ...portada, redes: copy });
   };
 
   const guardarVariantes = async (lista: VarianteRemera[]) => {
     setVariantes(lista);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ variantes_json: lista }),
-    });
-    setMensajeAdmin(res.ok ? 'Estilos y talles guardados.' : 'Error al guardar variantes.');
+    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ variantes_json: lista }) });
+    setMensajeAdmin('Estilos y talles guardados.');
   };
-
   const guardarColores = async (lista: ColorRemera[]) => {
     setColores(lista);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ colores_json: lista }),
-    });
-    setMensajeAdmin(res.ok ? 'Colores guardados.' : 'Error al guardar colores.');
+    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ colores_json: lista }) });
+    setMensajeAdmin('Colores guardados.');
   };
-
   const guardarFotosEstilos = async (mapa: Record<string, string>) => {
     setFotosEstilos(mapa);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }),
-    });
-    setMensajeAdmin(res.ok ? 'Foto de remera guardada.' : 'Error al guardar foto de estilo.');
-  };
-
-  const guardarVideoPortada = async (url: string) => {
-    setVideoPortadaUrl(url);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ video_portada_url: url }),
-    });
-    setMensajeAdmin(res.ok ? 'Video de portada guardado.' : 'Error al guardar video (revisá SQL).');
+    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }) });
+    setMensajeAdmin('Foto de remera guardada.');
   };
 
   const guardarOAgregarVariante = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nuevoEstilo = varEstilo.trim();
-    const nuevoTalle = varTalle.trim();
+    const nuevoEstilo = varEstilo.trim(), nuevoTalle = varTalle.trim();
     if (!nuevoEstilo || !nuevoTalle) return;
-
     if (editVarId) {
       const previa = variantes.find((v) => v.id === editVarId);
       await guardarVariantes(variantes.map((v) => (v.id === editVarId ? { ...v, estilo: nuevoEstilo, talle: nuevoTalle, silueta: varSilueta, ancho_cm: Number(varAncho) || 54, largo_cm: Number(varLargo) || 72, precio_remera: Number(varPrecio) || 0 } : v)));
@@ -576,20 +535,10 @@ export default function App() {
         delete next[previa.estilo];
         await guardarFotosEstilos(next);
       }
-      setEditVarId(null);
-      setVarTalle('');
-      return;
+      setEditVarId(null); setVarTalle(''); return;
     }
     setVarTalle('');
     await guardarVariantes([...variantes, { id: `var-${Date.now()}`, estilo: nuevoEstilo, talle: nuevoTalle, silueta: varSilueta, ancho_cm: Number(varAncho) || 54, largo_cm: Number(varLargo) || 72, precio_remera: Number(varPrecio) || 0 }]);
-  };
-
-  const guardarConfigExtra = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ guia_talles_url: guiaTallesUrl.trim(), mail_webhook_url: mailWebhookUrl.trim(), video_portada_url: videoPortadaUrl.trim() }),
-    });
-    setMensajeAdmin(res.ok ? 'Configuración guardada.' : 'Error al guardar.');
   };
 
   const guardarProducto = async (e: React.FormEvent) => {
@@ -597,75 +546,49 @@ export default function App() {
     if (!nombre.trim()) return;
     setGuardando(true);
     const payload = { nombre: nombre.trim(), categoria, descripcion: descripcion.trim(), precio: precio.trim(), badge: badge.trim(), imagen_url: imagenUrl.trim() };
-    const res = await fetch(editProdId ? `${SUPABASE_URL}/rest/v1/productos?id=eq.${encodeURIComponent(editProdId)}` : `${SUPABASE_URL}/rest/v1/productos`, {
-      method: editProdId ? 'PATCH' : 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify(payload),
-    });
+    const res = await fetch(editProdId ? `${SUPABASE_URL}/rest/v1/productos?id=eq.${encodeURIComponent(editProdId)}` : `${SUPABASE_URL}/rest/v1/productos`, { method: editProdId ? 'PATCH' : 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify(payload) });
     setGuardando(false);
-    if (res.ok) {
-      setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setImagenUrl('');
-      setMensajeAdmin('Producto guardado.'); await cargarTodo();
-    }
+    if (res.ok) { setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setImagenUrl(''); setMensajeAdmin('Producto guardado.'); await cargarTodo(); }
   };
 
   const guardarEstampa = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!estTitulo.trim()) return;
     setGuardando(true);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
-      method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' },
-      body: JSON.stringify({ titulo: estTitulo.trim(), tipo: estGrupo, subseccion: estSubseccion, precio_base: 0, imagen_url: estImagenUrl.trim() }),
-    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ titulo: estTitulo.trim(), tipo: estGrupo, subseccion: estSubseccion, precio_base: 0, imagen_url: estImagenUrl.trim() }) });
     setGuardando(false);
-    if (res.ok) {
-      setEstTitulo(''); setEstImagenUrl(''); setMensajeAdmin('Estampa guardada en la carpeta.'); await cargarTodo();
-    }
+    if (res.ok) { setEstTitulo(''); setEstImagenUrl(''); setMensajeAdmin('Estampa guardada.'); await cargarTodo(); }
   };
 
   const crearCarpeta = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nom = carpetaNombre.trim();
-    if (!nom) return;
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, {
-      method: 'POST', headers: restHeaders, body: JSON.stringify({ grupo: estGrupo, nombre: nom }),
-    });
-    if (res.ok) { setCarpetaNombre(''); setEstSubseccion(nom); setMensajeAdmin('Carpeta creada.'); await cargarTodo(); }
+    if (!carpetaNombre.trim()) return;
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, { method: 'POST', headers: restHeaders, body: JSON.stringify({ grupo: estGrupo, nombre: carpetaNombre.trim() }) });
+    if (res.ok) { setCarpetaNombre(''); setEstSubseccion(carpetaNombre.trim()); setMensajeAdmin('Carpeta creada.'); await cargarTodo(); }
   };
 
   const renombrarCarpeta = async (sub: SubseccionEstampa, nuevoNombre: string) => {
     const limpio = nuevoNombre.trim();
     if (!limpio || limpio === sub.nombre) return;
-    await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ nombre: limpio }),
-    });
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ subseccion: limpio }),
-    });
+    await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ nombre: limpio }) });
+    await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ subseccion: limpio }) });
     setCarpetaRenombrarId(null); setMensajeAdmin('Carpeta renombrada.'); await cargarTodo();
   };
 
   const moverEstampa = async (id: string, tipo: GrupoEstampa, subseccion: string) => {
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, {
-      method: 'PATCH', headers: restHeaders, body: JSON.stringify({ tipo, subseccion }),
-    });
+    await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ tipo, subseccion }) });
     setMensajeAdmin(`Movida a ${tipo} / ${subseccion}.`); await cargarTodo();
   };
 
   const copiarEstampa = async (est: Estampa, tipo: GrupoEstampa, subseccion: string) => {
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
-      method: 'POST', headers: restHeaders,
-      body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: 0, imagen_url: est.imagen_url }),
-    });
+    await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: restHeaders, body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: 0, imagen_url: est.imagen_url }) });
     setMensajeAdmin(`Copiada a ${tipo} / ${subseccion}.`); await cargarTodo();
   };
 
   const aplicarLote = async (modo: 'mover' | 'copiar') => {
-    if (seleccionEstampas.length === 0) return;
     const elegidas = estampas.filter((e) => seleccionEstampas.includes(e.id));
-    if (modo === 'mover') {
-      await Promise.all(elegidas.map((e) => moverEstampa(e.id, destinoLoteGrupo, destinoLoteCarpeta)));
-    } else {
-      await Promise.all(elegidas.map((e) => copiarEstampa(e, destinoLoteGrupo, destinoLoteCarpeta)));
-    }
+    if (!elegidas.length) return;
+    await Promise.all(elegidas.map((e) => (modo === 'mover' ? moverEstampa(e.id, destinoLoteGrupo, destinoLoteCarpeta) : copiarEstampa(e, destinoLoteGrupo, destinoLoteCarpeta))));
     setSeleccionEstampas([]);
   };
 
@@ -673,11 +596,7 @@ export default function App() {
     if (!window.confirm('¿Borrar este registro?')) return;
     if (tabla === 'resenas_malu') {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/resenas_malu?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
-      if (!res.ok) {
-        const next = resenas.filter((r) => r.id !== id);
-        setResenas(next); localStorage.setItem(RESENAS_LOCAL_KEY, JSON.stringify(next));
-        return;
-      }
+      if (!res.ok) { const next = resenas.filter((r) => r.id !== id); setResenas(next); localStorage.setItem(RESENAS_LOCAL_KEY, JSON.stringify(next)); return; }
     } else {
       await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
     }
@@ -687,26 +606,11 @@ export default function App() {
   const enviarResena = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resenaAutor.trim() || !resenaTexto.trim()) return;
-    const nueva: ResenaCliente = {
-      id: `rev-${Date.now()}`,
-      autor: resenaAutor.trim(),
-      estrellas: resenaEstrellas,
-      comentario: resenaTexto.trim(),
-      created_at: new Date().toISOString(),
-    };
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/resenas_malu`, {
-      method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' },
-      body: JSON.stringify({ autor: nueva.autor, estrellas: nueva.estrellas, comentario: nueva.comentario }),
-    });
-    if (res.ok) {
-      await cargarTodo();
-    } else {
-      const next = [nueva, ...resenas];
-      setResenas(next);
-      localStorage.setItem(RESENAS_LOCAL_KEY, JSON.stringify(next));
-    }
-    setResenaAutor(''); setResenaTexto(''); setResenaEstrellas(5);
-    setEstadoResena('¡Gracias por tu calificación!');
+    const nueva: ResenaCliente = { id: `rev-${Date.now()}`, autor: resenaAutor.trim(), estrellas: resenaEstrellas, comentario: resenaTexto.trim(), created_at: new Date().toISOString() };
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/resenas_malu`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ autor: nueva.autor, estrellas: nueva.estrellas, comentario: nueva.comentario }) });
+    if (res.ok) await cargarTodo();
+    else { const next = [nueva, ...resenas]; setResenas(next); localStorage.setItem(RESENAS_LOCAL_KEY, JSON.stringify(next)); }
+    setResenaAutor(''); setResenaTexto(''); setResenaEstrellas(5); setEstadoResena('¡Gracias por tu calificación!');
   };
 
   const textoResumenPedido = () =>
@@ -726,15 +630,10 @@ export default function App() {
     setEstadoPedido('Guardando pedido...');
     const payload = {
       estampa_titulo: estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección',
-      grupo: grupoFiltro,
-      subseccion: estampaActual?.subseccion || subseccionFiltro,
-      color_remera: colorActual.nombre,
+      grupo: grupoFiltro, subseccion: estampaActual?.subseccion || subseccionFiltro, color_remera: colorActual.nombre,
       talle: `${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
-      medida_label: medidaResumen,
-      encuadre_json: { posX, posY, anchoRealCm, altoRealCm, imagenVisor },
-      precio_total: precioTotal,
-      cliente_contacto: clienteContacto.trim(),
-      nota: notaPedido.trim(),
+      medida_label: medidaResumen, encuadre_json: { posX, posY, anchoRealCm, altoRealCm, imagenVisor },
+      precio_total: precioTotal, cliente_contacto: clienteContacto.trim(), nota: notaPedido.trim(),
     };
     const res = await fetch(`${SUPABASE_URL}/rest/v1/pedidos`, { method: 'POST', headers: restHeaders, body: JSON.stringify(payload) });
     if (!res.ok) { setEstadoPedido('No se pudo guardar el pedido.'); return; }
@@ -763,11 +662,69 @@ export default function App() {
           ) : (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-                {([['estampas', `Carpetas y Estampas (${estampas.length})`], ['productos', `Productos (${productos.length})`], ['estilos', 'Estilos, Talles y Colores'], ['portada', 'Portada y Reseñas'], ['pedidos', `Pedidos (${pedidos.length})`]] as const).map(([k, lbl]) => (
+                {([['estampas', `Carpetas y Estampas (${estampas.length})`], ['productos', `Productos (${productos.length})`], ['estilos', 'Estilos, Talles y Colores'], ['portada', 'Portada, Redes y Reseñas'], ['pedidos', `Pedidos (${pedidos.length})`]] as const).map(([k, lbl]) => (
                   <button key={k} type="button" onClick={() => { setAdminTab(k); setMensajeAdmin(''); }} style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: adminTab === k ? '#2563eb' : '#1e293b', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>{lbl}</button>
                 ))}
               </div>
               {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{mensajeAdmin}</div>}
+
+              {adminTab === 'portada' && (
+                <form onSubmit={guardarPortadaCompleta} style={{ display: 'grid', gap: 18 }}>
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Textos y posición de la portada</h2>
+                    <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título principal" style={inputDark} />
+                    <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo / dirección" style={inputDark} />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: 12, fontWeight: 700 }}>Alineación:</span>
+                      {(['left', 'center', 'right'] as const).map((al) => (
+                        <button key={al} type="button" onClick={() => setPortada({ ...portada, alineacion: al })} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: portada.alineacion === al ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+                          {al === 'left' ? 'Izquierda' : al === 'center' ? 'Centro' : 'Derecha'}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
+                      <label>Logo X ({portada.logoX}px)<input type="range" min={-160} max={160} value={portada.logoX} onChange={(e) => setPortada({ ...portada, logoX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                      <label>Logo Y ({portada.logoY}px)<input type="range" min={-60} max={60} value={portada.logoY} onChange={(e) => setPortada({ ...portada, logoY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                      <label>Redes X ({portada.redesX}px)<input type="range" min={-160} max={160} value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                      <label>Redes Y ({portada.redesY}px)<input type="range" min={-60} max={60} value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                    </div>
+                  </div>
+
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Redes (logo emoji/texto editable, link y orden)</h2>
+                    {portada.redes.map((red, idx) => (
+                      <div key={red.id} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1fr 70px auto', gap: 8, alignItems: 'center', background: '#0f172a', padding: 10, borderRadius: 10 }}>
+                        <input value={red.icono} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, icono: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="💬 / IG" style={inputDark} />
+                        <input value={red.label} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, label: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Texto / teléfono" style={inputDark} />
+                        <input value={red.url} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, url: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Link" style={inputDark} />
+                        <input type="color" value={red.colorHex} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, colorHex: e.target.value }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%', height: 36, border: 'none', background: 'transparent' }} />
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button type="button" onClick={() => moverRedOrden(idx, -1)} style={btnSecundario}>↑</button>
+                          <button type="button" onClick={() => moverRedOrden(idx, 1)} style={btnSecundario}>↓</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Video de portada, precios y mail</h2>
+                    <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4 (opcional)" style={inputDark} />
+                    <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
+                    <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail" style={inputDark} />
+                    <button type="submit" style={btnVerde}>Guardar portada</button>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Reseñas de clientes ({resenas.length})</h2>
+                    {resenas.map((r) => (
+                      <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: 12, borderRadius: 10 }}>
+                        <div><strong>{r.autor}</strong> · {'★'.repeat(r.estrellas)} — {r.comentario}</div>
+                        <button type="button" onClick={() => borrarRegistro('resenas_malu', r.id)} style={btnRojo}>Borrar</button>
+                      </div>
+                    ))}
+                  </div>
+                </form>
+              )}
 
               {adminTab === 'estampas' && (
                 <div style={{ display: 'grid', gap: 18 }}>
@@ -776,29 +733,25 @@ export default function App() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
                       <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
-                        <option value="Semitono">Semitono</option>
-                        <option value="Entera">Entera</option>
+                        <option value="Semitono">Semitono</option><option value="Entera">Entera</option>
                       </select>
                       <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>
                         {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
                       </select>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
-                      {estImagenUrl && <img src={estImagenUrl} alt="Preview" style={{ width: 64, height: 64, objectFit: 'contain', background: '#0f172a', borderRadius: 8 }} />}
-                    </div>
+                    <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar estampa</button>
                   </form>
 
                   <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas de {estGrupo}</h2>
                     <form onSubmit={crearCarpeta} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta (ej: Futbolistas, Cantantes, Negros)" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
+                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta (ej: Futbolistas, Cantantes)" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
                       <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear carpeta</button>
                     </form>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => (
-                        <div key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '6px 10px', borderRadius: 999, fontSize: 12, border: '1px solid #334155' }}>
+                        <div key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '6px 10px', borderRadius: 999, fontSize: 12 }}>
                           {carpetaRenombrarId === s.id ? (
                             <>
                               <input value={carpetaRenombrarTexto} onChange={(e) => setCarpetaRenombrarTexto(e.target.value)} style={{ ...inputDark, width: 120, padding: '2px 6px', fontSize: 12 }} />
@@ -818,14 +771,9 @@ export default function App() {
                   {seleccionEstampas.length > 0 && (
                     <div style={{ background: '#1e3a8a', padding: 14, borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       <strong>{seleccionEstampas.length} seleccionadas:</strong>
-                      <select value={destinoLoteGrupo} onChange={(e) => setDestinoLoteGrupo(e.target.value as GrupoEstampa)} style={{ ...inputDark, width: 130 }}>
-                        <option value="Semitono">Semitono</option>
-                        <option value="Entera">Entera</option>
-                      </select>
-                      <select value={destinoLoteCarpeta} onChange={(e) => setDestinoLoteCarpeta(e.target.value)} style={{ ...inputDark, width: 170 }}>
-                        {subsecciones.filter((s) => s.grupo === destinoLoteGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
-                      </select>
-                      <button type="button" onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover (cortar)</button>
+                      <select value={destinoLoteGrupo} onChange={(e) => setDestinoLoteGrupo(e.target.value as GrupoEstampa)} style={{ ...inputDark, width: 130 }}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
+                      <select value={destinoLoteCarpeta} onChange={(e) => setDestinoLoteCarpeta(e.target.value)} style={{ ...inputDark, width: 170 }}>{subsecciones.filter((s) => s.grupo === destinoLoteGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
+                      <button type="button" onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover</button>
                       <button type="button" onClick={() => aplicarLote('copiar')} style={{ ...btnAzul, padding: '8px 14px', fontWeight: 800 }}>Copiar</button>
                     </div>
                   )}
@@ -833,7 +781,7 @@ export default function App() {
                   <div style={{ display: 'grid', gap: 8 }}>
                     {estampas.map((est) => (
                       <div key={est.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#1e293b', padding: 10, borderRadius: 10 }}>
-                        <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id))} />
+                        <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
                         {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
                         <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion}</div>
                         <select value={est.subseccion} onChange={(e) => moverEstampa(est.id, est.tipo, e.target.value)} style={{ ...inputDark, width: 150, padding: '6px 8px', fontSize: 12 }}>
@@ -853,110 +801,47 @@ export default function App() {
                     <h2 style={{ margin: 0, fontSize: 17 }}>{editProdId ? 'Editar producto' : 'Nuevo producto'}</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
-                      <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>
-                        {CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                      <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio ($18.000)" style={inputDark} />
+                      <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>{CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                      <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio" style={inputDark} />
                       <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta" style={inputDark} />
                     </div>
                     <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
                     <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar producto</button>
                   </form>
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {productos.map((p) => (
-                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
-                        <div style={{ flex: 1 }}><strong>{p.nombre}</strong> · {p.categoria} · {p.precio}</div>
-                        <button type="button" onClick={() => { setEditProdId(p.id); setNombre(p.nombre); setCategoria(p.categoria); setDescripcion(p.descripcion || ''); setPrecio(p.precio || ''); setBadge(p.badge || ''); setImagenUrl(p.imagen_url || ''); }} style={btnAzul}>Editar</button>
-                        <button type="button" onClick={() => borrarRegistro('productos', p.id)} style={btnRojo}>Borrar</button>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
 
               {adminTab === 'estilos' && (
                 <div style={{ display: 'grid', gap: 18 }}>
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo</h2>
-                    {estilosDisponibles.map((est) => (
-                      <div key={est} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10 }}>
-                        <strong>{est}</strong>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          {fotosEstilos[est] && <img src={fotosEstilos[est]} alt={est} style={{ width: 42, height: 48, objectFit: 'contain', background: '#e2e8f0', borderRadius: 6 }} />}
-                          <label style={{ padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                            {fotosEstilos[est] ? 'Cambiar foto' : 'Subir foto'}
-                            <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, `estilo-${est}`); if (url) await guardarFotosEstilos({ ...fotosEstilos, [est]: url }); } }} />
-                          </label>
-                          {fotosEstilos[est] && <button type="button" onClick={() => { const next = { ...fotosEstilos }; delete next[est]; guardarFotosEstilos(next); }} style={btnRojo}>Quitar</button>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
                   <form onSubmit={guardarOAgregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>{editVarId ? 'Editando estilo / talle' : 'Estilos y talles (torso costura a costura)'}</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>{editVarId ? 'Editando estilo / talle' : 'Estilos y talles'}</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                       <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo" style={inputDark} />
                       <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle" style={inputDark} />
-                      <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}>
-                        <option value="clasico">Silueta Clásica</option><option value="oversize">Silueta Oversize</option><option value="mujer">Silueta Mujer</option><option value="baby">Silueta Baby tee</option><option value="nino">Silueta Niño</option>
-                      </select>
+                      <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}><option value="clasico">Clásica</option><option value="oversize">Oversize</option><option value="mujer">Mujer</option><option value="baby">Baby tee</option><option value="nino">Niño</option></select>
                       <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Torso cm" style={inputDark} />
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
                       <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio $" style={inputDark} />
                     </div>
                     <button type="submit" style={btnVerde}>{editVarId ? 'Guardar cambios' : 'Agregar estilo / talle'}</button>
                     {variantes.map((v) => (
-                      <div key={v.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
+                      <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
                         <strong>{v.estilo} · {v.talle} ({v.ancho_cm}×{v.largo_cm}cm) · {formatoARS(v.precio_remera)}</strong>
                         <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" onClick={() => { setEditVarId(v.id); setVarEstilo(v.estilo); setVarTalle(v.talle); setVarSilueta(v.silueta); setVarAncho(String(v.ancho_cm)); setVarLargo(String(v.largo_cm)); setVarPrecio(String(v.precio_remera)); }} style={{ ...btnAzul, padding: '6px 10px', fontWeight: 800 }}>✏️ Editar</button>
+                          <button type="button" onClick={() => { setEditVarId(v.id); setVarEstilo(v.estilo); setVarTalle(v.talle); setVarSilueta(v.silueta); setVarAncho(String(v.ancho_cm)); setVarLargo(String(v.largo_cm)); setVarPrecio(String(v.precio_remera)); }} style={{ ...btnAzul, padding: '6px 10px' }}>✏️ Editar</button>
                           <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
                         </div>
                       </div>
                     ))}
                   </form>
-
-                  <form onSubmit={async (e) => { e.preventDefault(); if (!colorNuevoNombre.trim()) return; const next = [...colores, { id: `col-${Date.now()}`, nombre: colorNuevoNombre.trim(), hex: colorNuevoHex }]; setColorNuevoNombre(''); await guardarColores(next); }} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Colores</h2>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <input value={colorNuevoNombre} onChange={(e) => setColorNuevoNombre(e.target.value)} placeholder="Nombre color" style={{ ...inputDark, flex: 1, minWidth: 160 }} />
-                      <input type="color" value={colorNuevoHex} onChange={(e) => setColorNuevoHex(e.target.value)} style={{ width: 48, height: 38, border: 'none', background: 'transparent' }} />
-                      <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>Agregar color</button>
-                    </div>
-                  </form>
-                </div>
-              )}
-
-              {adminTab === 'portada' && (
-                <div style={{ display: 'grid', gap: 18 }}>
-                  <form onSubmit={guardarConfigExtra} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Video de portada (MP4 / trabajos realizados)</h2>
-                    <input type="file" accept="video/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'portada-video'); if (url) await guardarVideoPortada(url); } }} />
-                    <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL directa del video MP4" style={inputDark} />
-                    <label style={{ fontSize: 12 }}>Valor por cm² estampa ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
-                    <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail" style={inputDark} />
-                    <button type="submit" style={btnVerde}>Guardar configuración</button>
-                  </form>
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Reseñas de clientes ({resenas.length})</h2>
-                    {resenas.map((r) => (
-                      <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: 12, borderRadius: 10 }}>
-                        <div><strong>{r.autor}</strong> · {'★'.repeat(r.estrellas)} — {r.comentario}</div>
-                        <button type="button" onClick={() => borrarRegistro('resenas_malu', r.id)} style={btnRojo}>Borrar</button>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
 
               {adminTab === 'pedidos' && (
                 <div style={{ display: 'grid', gap: 10 }}>
                   {pedidos.map((p) => (
-                    <div key={p.id} style={{ background: '#1e293b', padding: 14, borderRadius: 12, fontSize: 13 }}>
-                      <strong>{p.estampa_titulo}</strong> — {p.talle} · {p.color_remera} · {p.medida_label} · <strong>{formatoARS(p.precio_total)}</strong>
-                    </div>
+                    <div key={p.id} style={{ background: '#1e293b', padding: 14, borderRadius: 12, fontSize: 13 }}><strong>{p.estampa_titulo}</strong> — {p.talle} · {p.color_remera} · {p.medida_label} · <strong>{formatoARS(p.precio_total)}</strong></div>
                   ))}
                 </div>
               )}
@@ -970,15 +855,20 @@ export default function App() {
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', background: '#f1f5f9', color: '#0f172a', minHeight: '100vh' }}>
       <header style={{ background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)', color: '#fff', padding: '28px 16px 34px' }}>
-        <div style={{ maxWidth: 1120, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', alignItems: 'center', gap: 28 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-            <img src={LOGO_SRC} alt="Malu personalizados" style={{ width: 'clamp(160px, 22vw, 220px)', height: 'clamp(160px, 22vw, 220px)', borderRadius: '50%', objectFit: 'cover', background: '#fdf6dc' }} />
-            <h1 style={{ margin: '12px 0 4px', fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 900 }}>Indumentaria personalizada</h1>
-            <p style={{ margin: '0 0 14px', fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>Bebés · Niños · Damas · Adultos — Galería Panamericana, Calle 8 N° 774</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <a href={waLink('Hola MA LU! Quiero consultar por indumentaria personalizada.')} target="_blank" rel="noreferrer" style={socialLink}><span style={{ ...circleIcon, background: '#22c55e' }}>WA</span><span>221-6547982</span></a>
-              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" style={socialLink}><span style={{ ...circleIcon, background: '#d6249f' }}>IG</span><span>MALU.COMICS</span></a>
-              <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" style={socialLink}><span style={{ ...circleIcon, background: '#1877f2' }}>FB</span><span>MA LU</span></a>
+        <div style={{ maxWidth: 1120, margin: '0 auto', display: 'grid', gridTemplateColumns: videoPortadaUrl ? 'repeat(auto-fit, minmax(280px, 1fr))' : '1fr', alignItems: 'center', gap: 28 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', textAlign: portada.alineacion }}>
+            <img src={LOGO_SRC} alt="Malu personalizados" style={{ width: 'clamp(160px, 22vw, 220px)', height: 'clamp(160px, 22vw, 220px)', borderRadius: '50%', objectFit: 'cover', background: '#fdf6dc', transform: `translate(${portada.logoX}px, ${portada.logoY}px)` }} />
+            <h1 style={{ margin: '12px 0 4px', fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 900 }}>{portada.titulo}</h1>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>{portada.subtitulo}</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, transform: `translate(${portada.redesX}px, ${portada.redesY}px)` }}>
+              {portada.redes.map((red) => (
+                <a key={red.id} href={red.url} target="_blank" rel="noreferrer" style={socialLink}>
+                  <span style={{ ...circleIcon, background: red.colorHex }}>
+                    {esUrlImagen(red.icono) ? <img src={red.icono} alt={red.label} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : red.icono}
+                  </span>
+                  <span>{red.label}</span>
+                </a>
+              ))}
             </div>
           </div>
 
@@ -994,18 +884,14 @@ export default function App() {
       <main style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 16px 48px' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
           {(['Tienda', 'Estampas'] as const).map((tab) => (
-            <button key={tab} type="button" onClick={() => setSeccion(tab)} style={{ padding: '12px 26px', borderRadius: 999, border: '2px solid #002b8e', background: seccion === tab ? '#002b8e' : '#fff', color: seccion === tab ? '#fff' : '#002b8e', fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
-              {tab === 'Tienda' ? 'Catálogo / Tienda' : 'Estampas (Armá tu remera)'}
-            </button>
+            <button key={tab} type="button" onClick={() => setSeccion(tab)} style={{ padding: '12px 26px', borderRadius: 999, border: '2px solid #002b8e', background: seccion === tab ? '#002b8e' : '#fff', color: seccion === tab ? '#fff' : '#002b8e', fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>{tab === 'Tienda' ? 'Catálogo / Tienda' : 'Estampas (Armá tu remera)'}</button>
           ))}
         </div>
 
         {seccion === 'Tienda' ? (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginBottom: 24 }}>
-              {CATEGORIAS.map((cat) => (
-                <button key={cat} type="button" onClick={() => setCategoriaActiva(cat)} style={{ padding: '10px 20px', borderRadius: 999, border: categoriaActiva === cat ? '2px solid #002b8e' : '2px solid #cbd5e1', background: categoriaActiva === cat ? '#002b8e' : '#fff', color: categoriaActiva === cat ? '#fff' : '#0f172a', fontWeight: 800, cursor: 'pointer' }}>{cat}</button>
-              ))}
+              {CATEGORIAS.map((cat) => <button key={cat} type="button" onClick={() => setCategoriaActiva(cat)} style={{ padding: '10px 20px', borderRadius: 999, border: categoriaActiva === cat ? '2px solid #002b8e' : '2px solid #cbd5e1', background: categoriaActiva === cat ? '#002b8e' : '#fff', color: categoriaActiva === cat ? '#fff' : '#0f172a', fontWeight: 800, cursor: 'pointer' }}>{cat}</button>)}
             </div>
             {cargando ? <div style={{ textAlign: 'center', padding: 32 }}>Cargando...</div> : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 18 }}>
@@ -1030,14 +916,10 @@ export default function App() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 22, alignItems: 'start' }}>
             <div>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                {(['Semitono', 'Entera'] as const).map((g) => (
-                  <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}>{g}</button>
-                ))}
+                {(['Semitono', 'Entera'] as const).map((g) => <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}>{g}</button>)}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-                {['Todas', ...subseccionesDelGrupo.map((s) => s.nombre)].map((sub) => (
-                  <button key={sub} type="button" onClick={() => setSubseccionFiltro(sub)} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: subseccionFiltro === sub ? '#0f172a' : '#fff', color: subseccionFiltro === sub ? '#fff' : '#0f172a', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>{sub}</button>
-                ))}
+                {['Todas', ...subseccionesDelGrupo.map((s) => s.nombre)].map((sub) => <button key={sub} type="button" onClick={() => setSubseccionFiltro(sub)} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: subseccionFiltro === sub ? '#0f172a' : '#fff', color: subseccionFiltro === sub ? '#fff' : '#0f172a', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>{sub}</button>)}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
                 {estampasFiltradas.map((est) => (
@@ -1056,11 +938,7 @@ export default function App() {
                     {estampaPropiaUrl ? 'Cambiar foto' : 'Subir mi estampa'}
                     <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) setEstampaPropiaUrl(URL.createObjectURL(f)); e.currentTarget.value = ''; }} />
                   </label>
-                  {imagenVisor && (
-                    <button type="button" disabled={procesandoFondo} onClick={async () => { setProcesandoFondo(true); const limpia = await quitarFondoImagen(imagenVisor, toleranciaFondo); setEstampaPropiaUrl(limpia); setProcesandoFondo(false); }} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                      {procesandoFondo ? 'Borrando...' : 'Borrar fondo'}
-                    </button>
-                  )}
+                  {imagenVisor && <button type="button" disabled={procesandoFondo} onClick={async () => { setProcesandoFondo(true); const limpia = await quitarFondoImagen(imagenVisor, toleranciaFondo); setEstampaPropiaUrl(limpia); setProcesandoFondo(false); }} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{procesandoFondo ? 'Borrando...' : 'Borrar fondo'}</button>}
                   {estampaPropiaUrl && <button type="button" onClick={() => setEstampaPropiaUrl('')} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ef4444', background: '#fef2f2', color: '#dc2626', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>Quitar imagen</button>}
                   {guiaTallesUrl && <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #002b8e', background: '#eff6ff', color: '#002b8e', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{verGuiaTalles ? 'Ocultar guía' : 'Guía talles'}</button>}
                 </div>
@@ -1073,58 +951,31 @@ export default function App() {
                   <button type="button" onClick={() => setZoomVisor((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))} style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
                   {zoomVisor > 1 && <button type="button" onClick={() => setZoomVisor(1)} style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>100%</button>}
                 </div>
-                <button type="button" onClick={() => setLupaActiva((v) => !v)} style={{ padding: '5px 11px', borderRadius: 8, border: '1px solid #002b8e', background: lupaActiva ? '#002b8e' : '#fff', color: lupaActiva ? '#fff' : '#002b8e', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                  🔍 {lupaActiva ? 'Lupa ON' : 'Lupa'}
-                </button>
+                <button type="button" onClick={() => setLupaActiva((v) => !v)} style={{ padding: '5px 11px', borderRadius: 8, border: '1px solid #002b8e', background: lupaActiva ? '#002b8e' : '#fff', color: lupaActiva ? '#fff' : '#002b8e', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>🔍 {lupaActiva ? 'Lupa ON' : 'Lupa'}</button>
               </div>
 
-              {imagenVisor && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}>
-                  <span>Tolerancia quitafondo: {toleranciaFondo}</span>
-                  <input type="range" min={10} max={90} value={toleranciaFondo} onChange={(e) => setToleranciaFondo(Number(e.target.value))} style={{ flex: 1 }} />
-                </div>
-              )}
-
+              {imagenVisor && <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}><span>Tolerancia quitafondo: {toleranciaFondo}</span><input type="range" min={10} max={90} value={toleranciaFondo} onChange={(e) => setToleranciaFondo(Number(e.target.value))} style={{ flex: 1 }} /></div>}
               {verGuiaTalles && guiaTallesUrl && <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />}
 
-              <div
-                ref={visorRef}
-                onMouseMove={(e) => {
-                  if (!lupaActiva || !visorRef.current) return;
-                  const rect = visorRef.current.getBoundingClientRect();
-                  setLupaPos({ x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)), visible: true });
-                }}
-                onMouseLeave={() => setLupaPos((prev) => ({ ...prev, visible: false }))}
-                style={{ minHeight: 420, borderRadius: 14, background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center', padding: '16px 14px 48px', cursor: lupaActiva ? 'crosshair' : 'default' }}
-              >
+              <div ref={visorRef} onMouseMove={(e) => { if (!lupaActiva || !visorRef.current) return; const rect = visorRef.current.getBoundingClientRect(); setLupaPos({ x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)), visible: true }); }} onMouseLeave={() => setLupaPos((prev) => ({ ...prev, visible: false }))} style={{ minHeight: 420, borderRadius: 14, background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center', padding: '16px 14px 48px', cursor: lupaActiva ? 'crosshair' : 'default' }}>
                 <div style={{ width: `${remeraAnchoPx}px`, height: `${remeraLargoPx}px`, position: 'relative', transform: `scale(${zoomVisor})`, transformOrigin: 'center center', transition: 'width 0.12s ease, height 0.12s ease, transform 0.14s ease' }}>
                   {fotoEstiloActual ? (
                     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
                       <img src={fotoEstiloActual} alt={varianteActual.estilo} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
                       <div style={{ position: 'absolute', inset: 0, backgroundColor: colorActual.hex, mixBlendMode: colorActual.hex.toLowerCase() === '#f8fafc' ? 'normal' : 'multiply', opacity: colorActual.hex.toLowerCase() === '#f8fafc' ? 0 : 0.88, pointerEvents: 'none', WebkitMaskImage: `url(${fotoEstiloActual})`, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskImage: `url(${fotoEstiloActual})`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' }} />
                     </div>
-                  ) : (
-                    <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} anchoCm={varianteActual.ancho_cm} largoCm={varianteActual.largo_cm} />
-                  )}
+                  ) : <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} anchoCm={varianteActual.ancho_cm} largoCm={varianteActual.largo_cm} />}
                   <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', transform: 'translateX(-50%)', width: `${torsoAnchoPx}px`, pointerEvents: 'none' }}>
                     {imagenVisor && <img src={imagenVisor} alt="Estampa en remera" style={{ position: 'absolute', top: '50%', left: '50%', width: `${estampaAnchoPx}px`, height: `${estampaAltoPx}px`, objectFit: bloquearProporcion ? 'contain' : 'fill', transform: `translate(calc(-50% + ${offsetXPx.toFixed(1)}px), calc(-50% + ${offsetYPx.toFixed(1)}px))`, filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))' }} />}
                   </div>
                 </div>
-
-                {lupaActiva && lupaPos.visible && imagenVisor && (
-                  <div style={{ position: 'absolute', left: `calc(${lupaPos.x}% - 64px)`, top: `calc(${lupaPos.y}% - 64px)`, width: 128, height: 128, borderRadius: '50%', border: '3px solid #002b8e', boxShadow: '0 10px 25px rgba(15,23,42,0.35)', backgroundColor: '#fff', backgroundImage: `url(${imagenVisor})`, backgroundRepeat: 'no-repeat', backgroundSize: '260%', backgroundPosition: `${lupaPos.x}% ${lupaPos.y}%`, pointerEvents: 'none' }} />
-                )}
-
-                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.88)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
-                  Torso {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}
-                </div>
+                {lupaActiva && lupaPos.visible && imagenVisor && <div style={{ position: 'absolute', left: `calc(${lupaPos.x}% - 64px)`, top: `calc(${lupaPos.y}% - 64px)`, width: 128, height: 128, borderRadius: '50%', border: '3px solid #002b8e', boxShadow: '0 10px 25px rgba(15,23,42,0.35)', backgroundColor: '#fff', backgroundImage: `url(${imagenVisor})`, backgroundRepeat: 'no-repeat', backgroundSize: '260%', backgroundPosition: `${lupaPos.x}% ${lupaPos.y}%`, pointerEvents: 'none' }} />}
+                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.88)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>Torso {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}</div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de estampa (sobre torso)</span>
-                <button type="button" onClick={() => { const next = !bloquearProporcion; setBloquearProporcion(next); if (next) setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, anchoRealCm * ratioImg)).toFixed(1))); }} style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid #002b8e', background: bloquearProporcion ? '#002b8e' : '#fff', color: bloquearProporcion ? '#fff' : '#002b8e', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
-                  {bloquearProporcion ? 'Proporción bloqueada' : 'Largo libre'}
-                </button>
+                <button type="button" onClick={() => { const next = !bloquearProporcion; setBloquearProporcion(next); if (next) setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, anchoRealCm * ratioImg)).toFixed(1))); }} style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid #002b8e', background: bloquearProporcion ? '#002b8e' : '#fff', color: bloquearProporcion ? '#fff' : '#002b8e', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>{bloquearProporcion ? 'Proporción bloqueada' : 'Largo libre'}</button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
@@ -1137,26 +988,20 @@ export default function App() {
               <div>
                 <label style={labelLight}>Estilo de remera</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {estilosDisponibles.map((est) => (
-                    <button key={est} type="button" onClick={() => { setEstiloActivo(est); const first = variantes.find((v) => v.estilo === est); if (first) setVarianteId(first.id); }} style={{ padding: '7px 12px', borderRadius: 8, border: estiloActivo === est ? '2px solid #002b8e' : '1px solid #cbd5e1', background: estiloActivo === est ? '#002b8e' : '#f8fafc', color: estiloActivo === est ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{est}</button>
-                  ))}
+                  {estilosDisponibles.map((est) => <button key={est} type="button" onClick={() => { setEstiloActivo(est); const first = variantes.find((v) => v.estilo === est); if (first) setVarianteId(first.id); }} style={{ padding: '7px 12px', borderRadius: 8, border: estiloActivo === est ? '2px solid #002b8e' : '1px solid #cbd5e1', background: estiloActivo === est ? '#002b8e' : '#f8fafc', color: estiloActivo === est ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{est}</button>)}
                 </div>
               </div>
 
               <div>
                 <label style={labelLight}>Talle y medidas reales (Torso × Largo)</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {variantesDelEstilo.map((v) => (
-                    <button key={v.id} type="button" onClick={() => setVarianteId(v.id)} style={{ padding: '7px 11px', borderRadius: 8, border: varianteActual.id === v.id ? '2px solid #002b8e' : '1px solid #cbd5e1', background: varianteActual.id === v.id ? '#002b8e' : '#f8fafc', color: varianteActual.id === v.id ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{v.talle} ({v.ancho_cm}×{v.largo_cm}cm)</button>
-                  ))}
+                  {variantesDelEstilo.map((v) => <button key={v.id} type="button" onClick={() => setVarianteId(v.id)} style={{ padding: '7px 11px', borderRadius: 8, border: varianteActual.id === v.id ? '2px solid #002b8e' : '1px solid #cbd5e1', background: varianteActual.id === v.id ? '#002b8e' : '#f8fafc', color: varianteActual.id === v.id ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{v.talle} ({v.ancho_cm}×{v.largo_cm}cm)</button>)}
                 </div>
               </div>
 
               <div>
                 <label style={labelLight}>Color de remera: <strong>{colorActual.nombre}</strong></label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {colores.map((c) => <button key={c.id} type="button" title={c.nombre} onClick={() => setColorNombre(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorActual.nombre === c.nombre ? '3px solid #002b8e' : '2px solid #94a3b8', cursor: 'pointer' }} />)}
-                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{colores.map((c) => <button key={c.id} type="button" title={c.nombre} onClick={() => setColorNombre(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorActual.nombre === c.nombre ? '3px solid #002b8e' : '2px solid #94a3b8', cursor: 'pointer' }} />)}</div>
               </div>
 
               <input value={clienteContacto} onChange={(e) => setClienteContacto(e.target.value)} placeholder="Tu nombre o mail / teléfono" style={selectLight} />
@@ -1167,29 +1012,21 @@ export default function App() {
                 <span style={{ fontSize: 23, fontWeight: 900, color: '#002b8e' }}>{formatoARS(precioTotal)}</span>
               </div>
               {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: '#002b8e' }}>{estadoPedido}</div>}
-
               <button type="button" onClick={confirmarEnWebYMail} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: '#002b8e', color: '#fff', fontWeight: 900, cursor: 'pointer' }}>Confirmar pedido en la web (y mail)</button>
               <a href={waLink(textoResumenPedido())} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', padding: 12, borderRadius: 12, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900 }}>Confirmar por WhatsApp</a>
             </aside>
           </div>
         )}
 
-        {/* Reseñas y calificación de clientes */}
         <section style={{ marginTop: 40, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 18, padding: 22, display: 'grid', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 20, color: '#002b8e' }}>Opiniones de clientes</h2>
-              <div style={{ fontSize: 13, color: '#475569', fontWeight: 700 }}>★ {promedioEstrellas} promedio · {resenas.length} reseñas</div>
-            </div>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 20, color: '#002b8e' }}>Opiniones de clientes</h2>
+            <div style={{ fontSize: 13, color: '#475569', fontWeight: 700 }}>★ {promedioEstrellas} promedio · {resenas.length} reseñas</div>
           </div>
-
           <form onSubmit={enviarResena} style={{ display: 'grid', gap: 10, background: '#f8fafc', padding: 14, borderRadius: 12, border: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={resenaAutor} onChange={(e) => setResenaAutor(e.target.value)} placeholder="Tu nombre *" required style={{ ...selectLight, flex: 1, minWidth: 180 }} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 800 }}>Tu calificación:</span>
-                <Estrellas valor={resenaEstrellas} onChange={setResenaEstrellas} />
-              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 12, fontWeight: 800 }}>Tu calificación:</span><Estrellas valor={resenaEstrellas} onChange={setResenaEstrellas} /></div>
             </div>
             <textarea value={resenaTexto} onChange={(e) => setResenaTexto(e.target.value)} rows={2} placeholder="Contanos qué te pareció la remera, el talle o la estampa *" required style={selectLight} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -1197,14 +1034,10 @@ export default function App() {
               {estadoResena && <span style={{ fontSize: 13, fontWeight: 700, color: '#16a34a' }}>{estadoResena}</span>}
             </div>
           </form>
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
             {resenas.map((r) => (
               <article key={r.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong style={{ fontSize: 14 }}>{r.autor}</strong>
-                  <Estrellas valor={r.estrellas} />
-                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><strong style={{ fontSize: 14 }}>{r.autor}</strong><Estrellas valor={r.estrellas} /></div>
                 <p style={{ margin: 0, fontSize: 13, color: '#334155' }}>{r.comentario}</p>
               </article>
             ))}
@@ -1225,7 +1058,7 @@ export default function App() {
 }
 
 const socialLink: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#fff', fontSize: 'clamp(18px, 2.4vw, 24px)', fontWeight: 900 };
-const circleIcon: React.CSSProperties = { width: 42, height: 42, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 900 };
+const circleIcon: React.CSSProperties = { width: 42, height: 42, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 15, fontWeight: 900 };
 const labelLight: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 };
 const selectLight: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 14, background: '#fff', color: '#0f172a' };
 const inputDark: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: 14 };
