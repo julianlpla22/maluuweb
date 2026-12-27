@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 type Categoria = 'Todos' | 'Bebés' | 'Niños' | 'Damas' | 'Adultos';
 type SeccionPrincipal = 'Tienda' | 'Estampas';
 type GrupoEstampa = 'Semitono' | 'Entera';
+type CorteRemera = 'clasico' | 'oversize' | 'mujer' | 'baby';
 
 interface Producto {
   id: string;
@@ -30,9 +31,13 @@ interface Estampa {
   precio_base: number;
 }
 
-interface MedidaEstampa {
-  label: string;
-  extra: number;
+interface VarianteRemera {
+  id: string;
+  nombre: string;
+  corte: CorteRemera;
+  ancho_cm: number;
+  largo_cm: number;
+  extra_precio: number;
 }
 
 interface PedidoGuardado {
@@ -67,19 +72,23 @@ const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = ['Bebés', 'Niños', 'Dam
 
 const COLORES_REMERA = [
   { nombre: 'Negro', hex: '#111827' },
-  { nombre: 'Blanco', hex: '#f8fafc' },
-  { nombre: 'Gris melange', hex: '#9ca3af' },
-  { nombre: 'Azul marino', hex: '#1e3a8a' },
   { nombre: 'Rojo', hex: '#dc2626' },
+  { nombre: 'Azul', hex: '#1d4ed8' },
+  { nombre: 'Blanco', hex: '#f8fafc' },
+  { nombre: 'Gris', hex: '#9ca3af' },
   { nombre: 'Verde', hex: '#16a34a' },
 ];
 
-const TALLES = ['2', '4', '6', '8', '10', '12', '14', 'S', 'M', 'L', 'XL', 'XXL'];
-
-const MEDIDAS_DEFAULT: MedidaEstampa[] = [
-  { label: 'Pecho (10 × 10 cm)', extra: 0 },
-  { label: 'A4 (21 × 29 cm)', extra: 3500 },
-  { label: 'Frente / Espalda grande (28 × 40 cm)', extra: 6500 },
+const VARIANTES_DEFAULT: VarianteRemera[] = [
+  { id: 'clasico-s', nombre: 'Clásico S', corte: 'clasico', ancho_cm: 50, largo_cm: 70, extra_precio: 0 },
+  { id: 'clasico-m', nombre: 'Clásico M', corte: 'clasico', ancho_cm: 53, largo_cm: 72, extra_precio: 0 },
+  { id: 'clasico-l', nombre: 'Clásico L', corte: 'clasico', ancho_cm: 56, largo_cm: 74, extra_precio: 0 },
+  { id: 'clasico-xl', nombre: 'Clásico XL', corte: 'clasico', ancho_cm: 59, largo_cm: 76, extra_precio: 1500 },
+  { id: 'oversize-l', nombre: 'Oversize L', corte: 'oversize', ancho_cm: 60, largo_cm: 76, extra_precio: 2500 },
+  { id: 'oversize-xl', nombre: 'XL Oversize', corte: 'oversize', ancho_cm: 64, largo_cm: 79, extra_precio: 3500 },
+  { id: 'mujer-s', nombre: 'Mujer S', corte: 'mujer', ancho_cm: 45, largo_cm: 62, extra_precio: 0 },
+  { id: 'mujer-m', nombre: 'Mujer M', corte: 'mujer', ancho_cm: 48, largo_cm: 64, extra_precio: 0 },
+  { id: 'baby-tee', nombre: 'Baby tee', corte: 'baby', ancho_cm: 42, largo_cm: 50, extra_precio: 0 },
 ];
 
 const SUBSECCIONES_DEFAULT: SubseccionEstampa[] = [
@@ -110,32 +119,80 @@ const restHeaders = {
 const formatoARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
+function SiluetaRemera({ corte, colorHex }: { corte: CorteRemera; colorHex: string }) {
+  const stroke = colorHex === '#f8fafc' ? '#94a3b8' : 'rgba(15,23,42,0.28)';
+  if (corte === 'baby') {
+    return (
+      <svg viewBox="0 0 300 280" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+        <path
+          d="M92 36 L122 24 Q150 42 178 24 L208 36 L252 84 L224 118 L204 98 L204 218 L96 218 L96 98 L76 118 L48 84 Z"
+          fill={colorHex}
+          stroke={stroke}
+          strokeWidth="3"
+        />
+      </svg>
+    );
+  }
+  if (corte === 'mujer') {
+    return (
+      <svg viewBox="0 0 300 320" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+        <path
+          d="M96 34 L125 22 Q150 40 175 22 L204 34 L248 82 L222 114 L200 96 L212 288 L88 288 L100 96 L78 114 L52 82 Z"
+          fill={colorHex}
+          stroke={stroke}
+          strokeWidth="3"
+        />
+      </svg>
+    );
+  }
+  if (corte === 'oversize') {
+    return (
+      <svg viewBox="0 0 320 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+        <path
+          d="M84 32 L130 20 Q160 40 190 20 L236 32 L302 92 L274 134 L236 108 L242 302 L78 302 L84 108 L46 134 L18 92 Z"
+          fill={colorHex}
+          stroke={stroke}
+          strokeWidth="3"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 300 330" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+      <path
+        d="M90 34 L126 22 Q150 38 174 22 L210 34 L264 88 L236 126 L208 102 L208 300 L92 300 L92 102 L64 126 L36 88 Z"
+        fill={colorHex}
+        stroke={stroke}
+        strokeWidth="3"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
-  // Inicia directo en Tienda
   const [seccion, setSeccion] = useState<SeccionPrincipal>('Tienda');
   const [categoriaActiva, setCategoriaActiva] = useState<Categoria>('Todos');
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [estampas, setEstampas] = useState<Estampa[]>([]);
   const [subsecciones, setSubsecciones] = useState<SubseccionEstampa[]>(SUBSECCIONES_DEFAULT);
-  const [medidas, setMedidas] = useState<MedidaEstampa[]>(MEDIDAS_DEFAULT);
+  const [variantes, setVariantes] = useState<VarianteRemera[]>(VARIANTES_DEFAULT);
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
   const [pedidos, setPedidos] = useState<PedidoGuardado[]>([]);
   const [cargando, setCargando] = useState(true);
 
-  // Filtros de estampas
   const [grupoFiltro, setGrupoFiltro] = useState<GrupoEstampa>('Semitono');
   const [subseccionFiltro, setSubseccionFiltro] = useState<string>('Todas');
 
-  // Configurador + encuadre
+  // Visor cliente
   const [estampaSelId, setEstampaSelId] = useState<string>('');
+  const [estampaPropiaUrl, setEstampaPropiaUrl] = useState<string>('');
   const [colorRemera, setColorRemera] = useState(COLORES_REMERA[0].nombre);
-  const [talle, setTalle] = useState('L');
-  const [medidaIdx, setMedidaIdx] = useState(0);
-  const [posX, setPosX] = useState(0); // -40 a 40 (%)
-  const [posY, setPosY] = useState(-8); // -40 a 40 (%)
-  const [escala, setEscala] = useState(1); // 0.5 a 1.5
+  const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
+  const [posX, setPosX] = useState(0); // -25 a 25 (%)
+  const [posY, setPosY] = useState(-6); // -25 a 25 (%)
+  const [anchoEstampaPct, setAnchoEstampaPct] = useState(38); // % del ancho real de la remera
   const [clienteContacto, setClienteContacto] = useState('');
   const [notaPedido, setNotaPedido] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
@@ -166,12 +223,14 @@ export default function App() {
   const [estPrecioBase, setEstPrecioBase] = useState('16000');
   const [estImagenUrl, setEstImagenUrl] = useState('');
 
-  // Form subsección y config
+  // Form subsección y variantes
   const [nuevaSubGrupo, setNuevaSubGrupo] = useState<GrupoEstampa>('Semitono');
   const [nuevaSubNombre, setNuevaSubNombre] = useState('');
-  const [medidasTexto, setMedidasTexto] = useState(
-    JSON.stringify(MEDIDAS_DEFAULT, null, 2)
-  );
+  const [varNombre, setVarNombre] = useState('');
+  const [varCorte, setVarCorte] = useState<CorteRemera>('oversize');
+  const [varAncho, setVarAncho] = useState('62');
+  const [varLargo, setVarLargo] = useState('78');
+  const [varExtra, setVarExtra] = useState('2500');
 
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -196,11 +255,10 @@ export default function App() {
       if (rCfg.ok) {
         const cfgs = await rCfg.json();
         if (cfgs?.[0]) {
-          const m = Array.isArray(cfgs[0].medidas_json) && cfgs[0].medidas_json.length > 0
-            ? cfgs[0].medidas_json
-            : MEDIDAS_DEFAULT;
-          setMedidas(m);
-          setMedidasTexto(JSON.stringify(m, null, 2));
+          if (Array.isArray(cfgs[0].variantes_json) && cfgs[0].variantes_json.length > 0) {
+            setVariantes(cfgs[0].variantes_json);
+            setVarianteId(cfgs[0].variantes_json[0].id);
+          }
           setGuiaTallesUrl(cfgs[0].guia_talles_url || '');
           setMailWebhookUrl(cfgs[0].mail_webhook_url || '');
         }
@@ -233,8 +291,16 @@ export default function App() {
     [estampas, estampasFiltradas, estampaSelId]
   );
 
-  const medidaActual = medidas[medidaIdx] || medidas[0] || { label: 'Estándar', extra: 0 };
-  const precioTotal = (estampaActual?.precio_base || 0) + (Number(medidaActual.extra) || 0);
+  const imagenVisor = estampaPropiaUrl || estampaActual?.imagen_url || '';
+  const varianteActual = useMemo(
+    () => variantes.find((v) => v.id === varianteId) || variantes[0] || VARIANTES_DEFAULT[0],
+    [variantes, varianteId]
+  );
+
+  const anchoEstampaCm = ((varianteActual.ancho_cm * anchoEstampaPct) / 100).toFixed(1);
+  const altoEstampaCm = ((varianteActual.ancho_cm * anchoEstampaPct * 1.15) / 100).toFixed(1);
+  const extraMedida = Number(anchoEstampaCm) > 25 ? 4500 : Number(anchoEstampaCm) > 16 ? 2500 : 0;
+  const precioTotal = (estampaActual?.precio_base || 16000) + (varianteActual.extra_precio || 0) + extraMedida;
   const colorObj = COLORES_REMERA.find((c) => c.nombre === colorRemera) || COLORES_REMERA[0];
 
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
@@ -271,6 +337,44 @@ export default function App() {
     }
   };
 
+  const guardarVariantesEnSupabase = async (lista: VarianteRemera[]) => {
+    setVariantes(lista);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+      method: 'PATCH',
+      headers: restHeaders,
+      body: JSON.stringify({ variantes_json: lista }),
+    });
+    setMensajeAdmin(res.ok ? 'Variantes guardadas.' : 'Error al guardar variantes.');
+  };
+
+  const agregarVariante = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!varNombre.trim()) return;
+    const nueva: VarianteRemera = {
+      id: `var-${Date.now()}`,
+      nombre: varNombre.trim(),
+      corte: varCorte,
+      ancho_cm: Number(varAncho) || 55,
+      largo_cm: Number(varLargo) || 72,
+      extra_precio: Number(varExtra) || 0,
+    };
+    setVarNombre('');
+    await guardarVariantesEnSupabase([...variantes, nueva]);
+  };
+
+  const guardarConfigExtra = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+      method: 'PATCH',
+      headers: restHeaders,
+      body: JSON.stringify({
+        guia_talles_url: guiaTallesUrl.trim(),
+        mail_webhook_url: mailWebhookUrl.trim(),
+      }),
+    });
+    setMensajeAdmin(res.ok ? 'Guía y mail guardados.' : 'Error al guardar.');
+  };
+
   const guardarProducto = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim()) return;
@@ -301,7 +405,7 @@ export default function App() {
       setImagenUrl('');
       setMensajeAdmin('Producto guardado.');
       await cargarTodo();
-    } else setMensajeAdmin('Error al guardar producto.');
+    }
   };
 
   const guardarEstampa = async (e: React.FormEvent) => {
@@ -326,7 +430,7 @@ export default function App() {
       setEstImagenUrl('');
       setMensajeAdmin('Estampa guardada.');
       await cargarTodo();
-    } else setMensajeAdmin('Error al guardar estampa.');
+    }
   };
 
   const agregarSubseccion = async (e: React.FormEvent) => {
@@ -344,31 +448,6 @@ export default function App() {
     }
   };
 
-  const guardarConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    let parsedMedidas: MedidaEstampa[] = MEDIDAS_DEFAULT;
-    try {
-      parsedMedidas = JSON.parse(medidasTexto);
-      if (!Array.isArray(parsedMedidas) || parsedMedidas.length === 0) throw new Error();
-    } catch {
-      setMensajeAdmin('El JSON de medidas no es válido.');
-      return;
-    }
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH',
-      headers: restHeaders,
-      body: JSON.stringify({
-        medidas_json: parsedMedidas,
-        guia_talles_url: guiaTallesUrl.trim(),
-        mail_webhook_url: mailWebhookUrl.trim(),
-      }),
-    });
-    if (res.ok) {
-      setMedidas(parsedMedidas);
-      setMensajeAdmin('Configuración guardada.');
-    } else setMensajeAdmin('Error al guardar configuración.');
-  };
-
   const borrarRegistro = async (tabla: string, id: string) => {
     if (!window.confirm('¿Borrar este registro?')) return;
     await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, {
@@ -378,14 +457,16 @@ export default function App() {
     await cargarTodo();
   };
 
+  const medidaResumen = `${anchoEstampaCm} × ${altoEstampaCm} cm aprox.`;
+
   const textoResumenPedido = () =>
     [
       'Hola MA LU! Pedido confirmado:',
-      `• Estampa: ${estampaActual?.titulo || 'A elección'} (${grupoFiltro} / ${estampaActual?.subseccion || subseccionFiltro})`,
-      `• Color de remera: ${colorRemera}`,
-      `• Talle: ${talle}`,
-      `• Medida: ${medidaActual.label}`,
-      `• Encuadre: X=${posX}%, Y=${posY}%, Escala=${escala.toFixed(2)}`,
+      `• Estampa: ${estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección'}`,
+      `• Variante: ${varianteActual.nombre} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
+      `• Color remera: ${colorRemera}`,
+      `• Medida estampa: ${medidaResumen}`,
+      `• Encuadre: X=${posX}%, Y=${posY}%`,
       `• Total: ${formatoARS(precioTotal)}`,
       clienteContacto.trim() ? `• Contacto: ${clienteContacto.trim()}` : '',
       notaPedido.trim() ? `• Nota: ${notaPedido.trim()}` : '',
@@ -396,13 +477,13 @@ export default function App() {
   const confirmarEnWebYMail = async () => {
     setEstadoPedido('Guardando pedido...');
     const payload = {
-      estampa_titulo: estampaActual?.titulo || 'A elección',
+      estampa_titulo: estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección',
       grupo: grupoFiltro,
       subseccion: estampaActual?.subseccion || subseccionFiltro,
       color_remera: colorRemera,
-      talle,
-      medida_label: medidaActual.label,
-      encuadre_json: { posX, posY, escala },
+      talle: varianteActual.nombre,
+      medida_label: medidaResumen,
+      encuadre_json: { posX, posY, anchoEstampaPct, anchoEstampaCm, imagenVisor },
       precio_total: precioTotal,
       cliente_contacto: clienteContacto.trim(),
       nota: notaPedido.trim(),
@@ -413,7 +494,7 @@ export default function App() {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      setEstadoPedido('No se pudo guardar el pedido en la web.');
+      setEstadoPedido('No se pudo guardar el pedido.');
       return;
     }
     if (mailWebhookUrl.trim()) {
@@ -424,10 +505,10 @@ export default function App() {
           body: JSON.stringify({ ...payload, resumen: textoResumenPedido() }),
         });
       } catch {
-        // Ignora fallo de red externo si ya quedó en Supabase
+        // Ignora fallo externo si ya quedó en Supabase
       }
     }
-    setEstadoPedido('Pedido confirmado y guardado. También podés mandarlo por WhatsApp.');
+    setEstadoPedido('Pedido guardado en la web. Podés enviarlo también por WhatsApp.');
     await cargarTodo();
   };
 
@@ -437,9 +518,7 @@ export default function App() {
         <div style={{ maxWidth: 1000, margin: '0 auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
             <h1 style={{ margin: 0, fontSize: 22 }}>Panel Admin · MA LU</h1>
-            <button type="button" onClick={() => setMostrarAdmin(false)} style={btnSecundario}>
-              Volver a la web
-            </button>
+            <button type="button" onClick={() => setMostrarAdmin(false)} style={btnSecundario}>Volver a la web</button>
           </div>
 
           {!autenticado ? (
@@ -466,20 +545,7 @@ export default function App() {
                     ['pedidos', `Pedidos (${pedidos.length})`],
                   ] as const
                 ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => { setAdminTab(k); setMensajeAdmin(''); }}
-                    style={{
-                      padding: '9px 14px',
-                      borderRadius: 10,
-                      border: 'none',
-                      background: adminTab === k ? '#2563eb' : '#1e293b',
-                      color: '#fff',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
+                  <button key={k} type="button" onClick={() => { setAdminTab(k); setMensajeAdmin(''); }} style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: adminTab === k ? '#2563eb' : '#1e293b', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
                     {lbl}
                   </button>
                 ))}
@@ -493,44 +559,21 @@ export default function App() {
                     <h2 style={{ margin: 0, fontSize: 17 }}>Nueva estampa</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
-                      <select
-                        value={estGrupo}
-                        onChange={(e) => {
-                          const g = e.target.value as GrupoEstampa;
-                          setEstGrupo(g);
-                          const primera = subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado';
-                          setEstSubseccion(primera);
-                        }}
-                        style={inputDark}
-                      >
+                      <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
                         <option value="Semitono">Semitono</option>
                         <option value="Entera">Entera</option>
                       </select>
                       <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>
-                        {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => (
-                          <option key={s.id} value={s.nombre}>{s.nombre}</option>
-                        ))}
+                        {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
                       </select>
                       <input type="number" value={estPrecioBase} onChange={(e) => setEstPrecioBase(e.target.value)} placeholder="Precio base" style={inputDark} />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={subiendoFoto}
-                        onChange={async (e) => {
-                          const f = e.target.files?.[0];
-                          if (f) {
-                            const url = await subirFotoBucket(f, 'estampa');
-                            if (url) setEstImagenUrl(url);
-                          }
-                        }}
-                      />
+                      <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
                       {estImagenUrl && <img src={estImagenUrl} alt="Preview" style={{ width: 64, height: 64, objectFit: 'contain', background: '#0f172a', borderRadius: 8 }} />}
                     </div>
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar estampa</button>
                   </form>
-
                   <div style={{ display: 'grid', gap: 8 }}>
                     {estampas.map((est) => (
                       <div key={est.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
@@ -557,18 +600,7 @@ export default function App() {
                     </div>
                     <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={subiendoFoto}
-                        onChange={async (e) => {
-                          const f = e.target.files?.[0];
-                          if (f) {
-                            const url = await subirFotoBucket(f, 'producto');
-                            if (url) setImagenUrl(url);
-                          }
-                        }}
-                      />
+                      <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
                       {imagenUrl && <img src={imagenUrl} alt="Preview" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />}
                     </div>
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar producto</button>
@@ -606,27 +638,40 @@ export default function App() {
                     </div>
                   </form>
 
-                  <form onSubmit={guardarConfig} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Medidas de estampa, foto de talles y webhook de mail</h2>
-                    <label style={{ fontSize: 12, color: '#cbd5e1' }}>Medidas (JSON: label y extra en ARS)</label>
-                    <textarea value={medidasTexto} onChange={(e) => setMedidasTexto(e.target.value)} rows={5} style={{ ...inputDark, fontFamily: 'monospace', fontSize: 12 }} />
+                  <form onSubmit={agregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Variantes de remeras y medidas reales (cm)</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                      <input value={varNombre} onChange={(e) => setVarNombre(e.target.value)} placeholder="Ej: XL Oversize" style={inputDark} />
+                      <select value={varCorte} onChange={(e) => setVarCorte(e.target.value as CorteRemera)} style={inputDark}>
+                        <option value="clasico">Clásico</option>
+                        <option value="oversize">Oversize</option>
+                        <option value="mujer">Mujer</option>
+                        <option value="baby">Baby tee</option>
+                      </select>
+                      <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Ancho cm" style={inputDark} />
+                      <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
+                      <input type="number" value={varExtra} onChange={(e) => setVarExtra(e.target.value)} placeholder="Extra $" style={inputDark} />
+                    </div>
+                    <button type="submit" style={btnVerde}>Agregar variante de remera</button>
+
+                    <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
+                      {variantes.map((v) => (
+                        <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
+                          <span><strong>{v.nombre}</strong> ({v.corte}) · {v.ancho_cm}×{v.largo_cm} cm · +{formatoARS(v.extra_precio)}</span>
+                          <button type="button" onClick={() => guardarVariantesEnSupabase(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
+                        </div>
+                      ))}
+                    </div>
+                  </form>
+
+                  <form onSubmit={guardarConfigExtra} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Foto de guía de talles y webhook de mail</h2>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={subiendoFoto}
-                        onChange={async (e) => {
-                          const f = e.target.files?.[0];
-                          if (f) {
-                            const url = await subirFotoBucket(f, 'guia-talles');
-                            if (url) setGuiaTallesUrl(url);
-                          }
-                        }}
-                      />
+                      <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirFotoBucket(f, 'guia-talles'); if (url) setGuiaTallesUrl(url); } }} />
                       {guiaTallesUrl && <img src={guiaTallesUrl} alt="Guía talles" style={{ width: 80, height: 60, objectFit: 'contain', background: '#0f172a', borderRadius: 8 }} />}
                     </div>
-                    <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail (ej: Formspree / Worker URL)" style={inputDark} />
-                    <button type="submit" style={btnVerde}>Guardar configuración</button>
+                    <input value={mailWebhookUrl} onChange={(e) => setMailWebhookUrl(e.target.value)} placeholder="Webhook opcional para mail (Formspree / Worker)" style={inputDark} />
+                    <button type="submit" style={btnVerde}>Guardar guía y mail</button>
                   </form>
                 </div>
               )}
@@ -638,7 +683,7 @@ export default function App() {
                   ) : (
                     pedidos.map((p) => (
                       <div key={p.id} style={{ background: '#1e293b', padding: 14, borderRadius: 12, fontSize: 13 }}>
-                        <strong>{p.estampa_titulo}</strong> ({p.grupo} / {p.subseccion}) — Color: {p.color_remera} · Talle: {p.talle} · {p.medida_label} · <strong>{formatoARS(p.precio_total)}</strong>
+                        <strong>{p.estampa_titulo}</strong> — {p.talle} · Color: {p.color_remera} · Estampa: {p.medida_label} · <strong>{formatoARS(p.precio_total)}</strong>
                         {p.cliente_contacto && <div>Contacto: {p.cliente_contacto}</div>}
                         {p.nota && <div>Nota: {p.nota}</div>}
                       </div>
@@ -655,7 +700,6 @@ export default function App() {
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', background: '#f1f5f9', color: '#0f172a', minHeight: '100vh' }}>
-      {/* PORTADA */}
       <header style={{ background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)', color: '#fff', padding: '28px 16px 32px' }}>
         <div style={{ maxWidth: 1080, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '28px 48px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
@@ -672,7 +716,6 @@ export default function App() {
       </header>
 
       <main style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 16px 48px' }}>
-        {/* CATÁLOGO / TIENDA PRIMERO */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
           {(
             [
@@ -682,21 +725,7 @@ export default function App() {
           ).map(([tab, lbl]) => {
             const active = seccion === tab;
             return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setSeccion(tab)}
-                style={{
-                  padding: '12px 26px',
-                  borderRadius: 999,
-                  border: '2px solid #002b8e',
-                  background: active ? '#002b8e' : '#fff',
-                  color: active ? '#fff' : '#002b8e',
-                  fontWeight: 900,
-                  fontSize: 15,
-                  cursor: 'pointer',
-                }}
-              >
+              <button key={tab} type="button" onClick={() => setSeccion(tab)} style={{ padding: '12px 26px', borderRadius: 999, border: '2px solid #002b8e', background: active ? '#002b8e' : '#fff', color: active ? '#fff' : '#002b8e', fontWeight: 900, fontSize: 15, cursor: 'pointer' }}>
                 {lbl}
               </button>
             );
@@ -735,43 +764,26 @@ export default function App() {
           </>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 22, alignItems: 'start' }}>
-            {/* ESTAMPAS POR SECCIÓN Y SUBSECCIÓN */}
+            {/* GALERÍA DE ESTAMPAS */}
             <div>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                 {(['Semitono', 'Entera'] as const).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }}
-                    style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}
-                  >
+                  <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}>
                     {g}
                   </button>
                 ))}
               </div>
-
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
                 {['Todas', ...subseccionesDelGrupo.map((s) => s.nombre)].map((sub) => (
-                  <button
-                    key={sub}
-                    type="button"
-                    onClick={() => setSubseccionFiltro(sub)}
-                    style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: subseccionFiltro === sub ? '#0f172a' : '#fff', color: subseccionFiltro === sub ? '#fff' : '#0f172a', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
-                  >
+                  <button key={sub} type="button" onClick={() => setSubseccionFiltro(sub)} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: subseccionFiltro === sub ? '#0f172a' : '#fff', color: subseccionFiltro === sub ? '#fff' : '#0f172a', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                     {sub}
                   </button>
                 ))}
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 12 }}>
                 {estampasFiltradas.map((est) => (
-                  <button
-                    key={est.id}
-                    type="button"
-                    onClick={() => setEstampaSelId(est.id)}
-                    style={{ textAlign: 'left', background: '#fff', border: est.id === estampaActual?.id ? '3px solid #002b8e' : '1px solid #cbd5e1', borderRadius: 14, padding: 10, cursor: 'pointer' }}
-                  >
-                    <div style={{ height: 115, background: '#f8fafc', borderRadius: 10, display: 'grid', placeItems: 'center', marginBottom: 8 }}>
+                  <button key={est.id} type="button" onClick={() => { setEstampaPropiaUrl(''); setEstampaSelId(est.id); }} style={{ textAlign: 'left', background: '#fff', border: !estampaPropiaUrl && est.id === estampaActual?.id ? '3px solid #002b8e' : '1px solid #cbd5e1', borderRadius: 14, padding: 10, cursor: 'pointer' }}>
+                    <div style={{ height: 110, background: '#f8fafc', borderRadius: 10, display: 'grid', placeItems: 'center', marginBottom: 8 }}>
                       {est.imagen_url ? <img src={est.imagen_url} alt={est.titulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 11, color: '#64748b' }}>{est.subseccion}</span>}
                     </div>
                     <div style={{ fontWeight: 800, fontSize: 13 }}>{est.titulo}</div>
@@ -781,81 +793,89 @@ export default function App() {
               </div>
             </div>
 
-            {/* ENCUADRE + CONFIGURADOR + CONFIRMACIÓN */}
+            {/* VISOR CON REMERA + ESTAMPA ARRASTRABLE/ESCALABLE */}
             <aside style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 18, padding: 20, boxShadow: '0 8px 24px rgba(15,23,42,0.08)', display: 'grid', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ margin: 0, fontSize: 19, color: '#002b8e' }}>Encuadre y pedido</h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 19, color: '#002b8e' }}>Visor de remera</h2>
+                <label style={{ padding: '6px 10px', borderRadius: 8, background: '#002b8e', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
+                  Subir mi estampa
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) setEstampaPropiaUrl(URL.createObjectURL(f));
+                    }}
+                  />
+                </label>
                 {guiaTallesUrl && (
                   <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #002b8e', background: '#eff6ff', color: '#002b8e', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                    {verGuiaTalles ? 'Ocultar talles' : 'Ver talles'}
+                    {verGuiaTalles ? 'Ocultar guía' : 'Guía talles'}
                   </button>
                 )}
               </div>
 
               {verGuiaTalles && guiaTallesUrl && (
-                <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />
+                <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />
               )}
 
-              {/* Vista previa de encuadre */}
-              <div style={{ height: 220, borderRadius: 14, background: colorObj.hex, border: '2px solid #cbd5e1', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
-                {estampaActual?.imagen_url ? (
-                  <img
-                    src={estampaActual.imagen_url}
-                    alt={estampaActual.titulo}
-                    style={{
-                      maxWidth: '58%',
-                      maxHeight: '58%',
-                      objectFit: 'contain',
-                      transform: `translate(${posX}%, ${posY}%) scale(${escala})`,
-                    }}
-                  />
-                ) : (
-                  <span style={{ color: colorObj.nombre === 'Blanco' ? '#0f172a' : '#fff', fontWeight: 800 }}>
-                    {estampaActual?.titulo || 'Elegí una estampa'}
-                  </span>
-                )}
+              <div style={{ height: 290, borderRadius: 14, background: '#e2e8f0', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '82%', height: '92%', position: 'relative' }}>
+                  <SiluetaRemera corte={varianteActual.corte} colorHex={colorObj.hex} />
+                  {imagenVisor && (
+                    <img
+                      src={imagenVisor}
+                      alt="Estampa en remera"
+                      style={{
+                        position: 'absolute',
+                        top: '50%',
+                        left: '50%',
+                        width: `${anchoEstampaPct}%`,
+                        maxHeight: '46%',
+                        objectFit: 'contain',
+                        transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
+                </div>
+                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.82)', color: '#fff', padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
+                  Estampa: {medidaResumen}
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11, fontWeight: 700 }}>
-                <label>X <input type="range" min={-35} max={35} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Y <input type="range" min={-35} max={35} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Zoom <input type="range" min={0.5} max={1.5} step={0.05} value={escala} onChange={(e) => setEscala(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover X <input type="range" min={-22} max={22} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Mover Y <input type="range" min={-22} max={22} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
+                <label>Tamaño ({anchoEstampaPct}%) <input type="range" min={18} max={62} value={anchoEstampaPct} onChange={(e) => setAnchoEstampaPct(Number(e.target.value))} style={{ width: '100%' }} /></label>
               </div>
 
               <div>
                 <label style={labelLight}>Color de remera: <strong>{colorRemera}</strong></label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {COLORES_REMERA.map((c) => (
-                    <button key={c.nombre} type="button" title={c.nombre} onClick={() => setColorRemera(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorRemera === c.nombre ? '3px solid #002b8e' : '2px solid #cbd5e1', cursor: 'pointer' }} />
+                    <button key={c.nombre} type="button" title={c.nombre} onClick={() => setColorRemera(c.nombre)} style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: colorRemera === c.nombre ? '3px solid #002b8e' : '2px solid #94a3b8', cursor: 'pointer' }} />
                   ))}
                 </div>
               </div>
 
               <div>
-                <label style={labelLight}>Talle</label>
+                <label style={labelLight}>Variante / Talle de remera</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {TALLES.map((t) => (
-                    <button key={t} type="button" onClick={() => setTalle(t)} style={{ padding: '6px 10px', borderRadius: 8, border: talle === t ? '2px solid #002b8e' : '1px solid #cbd5e1', background: talle === t ? '#002b8e' : '#f8fafc', color: talle === t ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                      {t}
+                  {variantes.map((v) => (
+                    <button key={v.id} type="button" onClick={() => setVarianteId(v.id)} style={{ padding: '7px 11px', borderRadius: 8, border: varianteActual.id === v.id ? '2px solid #002b8e' : '1px solid #cbd5e1', background: varianteActual.id === v.id ? '#002b8e' : '#f8fafc', color: varianteActual.id === v.id ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
+                      {v.nombre} ({v.ancho_cm}cm)
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div>
-                <label style={labelLight}>Medida de la estampa</label>
-                <select value={medidaIdx} onChange={(e) => setMedidaIdx(Number(e.target.value))} style={selectLight}>
-                  {medidas.map((m, i) => (
-                    <option key={m.label} value={i}>{m.label} {m.extra > 0 ? `(+${formatoARS(m.extra)})` : '(incluida)'}</option>
-                  ))}
-                </select>
               </div>
 
               <input value={clienteContacto} onChange={(e) => setClienteContacto(e.target.value)} placeholder="Tu nombre o mail / teléfono" style={selectLight} />
               <input value={notaPedido} onChange={(e) => setNotaPedido(e.target.value)} placeholder="Aclaraciones (opcional)" style={selectLight} />
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
-                <span style={{ fontWeight: 700, color: '#475569' }}>Total estimado</span>
+                <span style={{ fontWeight: 700, color: '#475569' }}>Total ({varianteActual.nombre})</span>
                 <span style={{ fontSize: 24, fontWeight: 900, color: '#002b8e' }}>{formatoARS(precioTotal)}</span>
               </div>
 
