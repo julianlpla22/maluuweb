@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Categoria = 'Todos' | 'Bebés' | 'Niños' | 'Damas' | 'Adultos';
 type SeccionPrincipal = 'Tienda' | 'Estampas';
@@ -293,12 +293,17 @@ export default function App() {
   const [varianteId, setVarianteId] = useState<string>(VARIANTES_DEFAULT[2].id);
   const [colorNombre, setColorNombre] = useState<string>(COLORES_DEFAULT[0].nombre);
   const [posX, setPosX] = useState(0);
-  const [posY, setPosY] = useState(-6);
+  const [posY, setPosY] = useState(-4);
   const [anchoEstampaCm, setAnchoEstampaCm] = useState(28);
+  const [altoEstampaCm, setAltoEstampaCm] = useState(28);
+  const [bloquearProporcion, setBloquearProporcion] = useState(true);
   const [clienteContacto, setClienteContacto] = useState('');
   const [notaPedido, setNotaPedido] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
   const [verGuiaTalles, setVerGuiaTalles] = useState(false);
+
+  const visorRef = useRef<HTMLDivElement | null>(null);
+  const [visorBox, setVisorBox] = useState({ width: 420, height: 360 });
 
   const [mostrarAdmin, setMostrarAdmin] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin'
@@ -381,6 +386,19 @@ export default function App() {
     cargarTodo();
   }, []);
 
+  useEffect(() => {
+    const el = visorRef.current;
+    if (!el) return;
+    const update = () => {
+      setVisorBox({ width: el.clientWidth || 420, height: el.clientHeight || 360 });
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [seccion]);
+
   const estilosDisponibles = useMemo(
     () => Array.from(new Set(variantes.map((v) => v.estilo))),
     [variantes]
@@ -432,27 +450,45 @@ export default function App() {
     const img = new Image();
     img.onload = () => {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        setRatioImg(img.naturalHeight / img.naturalWidth);
+        const ratio = img.naturalHeight / img.naturalWidth;
+        setRatioImg(ratio);
+        setAltoEstampaCm((prev) => {
+          const calc = Number((anchoEstampaCm * ratio).toFixed(1));
+          return bloquearProporcion ? Math.min(70, Math.max(8, calc)) : prev;
+        });
       }
     };
     img.src = imagenVisor;
   }, [imagenVisor]);
 
-  // Límites reales del slider en cm según el ancho de la remera elegida
-  const maxAnchoEstampaCm = Math.max(18, Math.round(varianteActual.ancho_cm * 0.85));
-  const anchoRealCm = Math.min(maxAnchoEstampaCm, Math.max(8, anchoEstampaCm));
-  const altoRealCm = anchoRealCm * ratioImg;
-  const areaCm2 = anchoRealCm * altoRealCm;
-  const precioEstampaCalc = Math.round((areaCm2 * precioPorCm2) / 500) * 500;
-  const precioTotal = (Number(varianteActual.precio_remera) || 0) + precioEstampaCalc;
-  const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
+  const maxAnchoEstampaCm = Math.max(18, varianteActual.ancho_cm);
+  const maxAltoEstampaCm = Math.max(20, varianteActual.largo_cm);
 
-  // Escala real en px: la remera ocupa hasta 270 px de ancho para 68 cm de ancho
-  const pxPorCm = 270 / Math.max(58, varianteActual.ancho_cm);
+  const anchoRealCm = Math.min(maxAnchoEstampaCm, Math.max(8, anchoEstampaCm));
+  const altoRealCm = Math.min(
+    maxAltoEstampaCm,
+    Math.max(8, bloquearProporcion ? anchoRealCm * ratioImg : altoEstampaCm)
+  );
+
+  // Escala sincronizada al tamaño disponible del visor para que la remera nunca desborde
+  const escalaW = (visorBox.width * 0.78) / Math.max(30, varianteActual.ancho_cm);
+  const escalaH = (visorBox.height * 0.82) / Math.max(35, varianteActual.largo_cm);
+  const pxPorCm = Math.max(1.8, Math.min(escalaW, escalaH));
+
   const remeraAnchoPx = Math.round(varianteActual.ancho_cm * pxPorCm);
   const remeraLargoPx = Math.round(varianteActual.largo_cm * pxPorCm);
   const estampaAnchoPx = Math.round(anchoRealCm * pxPorCm);
   const estampaAltoPx = Math.round(altoRealCm * pxPorCm);
+
+  const maxOffsetXPx = Math.max(0, (remeraAnchoPx - estampaAnchoPx) * 0.45);
+  const maxOffsetYPx = Math.max(0, (remeraLargoPx - estampaAltoPx) * 0.36);
+  const offsetXPx = (posX / 25) * maxOffsetXPx;
+  const offsetYPx = (posY / 25) * maxOffsetYPx;
+
+  const areaCm2 = anchoRealCm * altoRealCm;
+  const precioEstampaCalc = Math.round((areaCm2 * precioPorCm2) / 500) * 500;
+  const precioTotal = (Number(varianteActual.precio_remera) || 0) + precioEstampaCalc;
+  const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
 
   const fotoEstiloActual = fotosEstilos[varianteActual.estilo] || '';
 
@@ -461,6 +497,22 @@ export default function App() {
     () => (categoriaActiva === 'Todos' ? productosVisibles : productosVisibles.filter((p) => p.categoria === categoriaActiva)),
     [categoriaActiva, productosVisibles]
   );
+
+  const onCambiarAnchoCm = (val: number) => {
+    const limpio = Math.min(maxAnchoEstampaCm, Math.max(8, val));
+    setAnchoEstampaCm(limpio);
+    if (bloquearProporcion) {
+      setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, limpio * ratioImg)).toFixed(1)));
+    }
+  };
+
+  const onCambiarAltoCm = (val: number) => {
+    const limpio = Math.min(maxAltoEstampaCm, Math.max(8, val));
+    setAltoEstampaCm(limpio);
+    if (bloquearProporcion && ratioImg > 0) {
+      setAnchoEstampaCm(Number(Math.min(maxAnchoEstampaCm, Math.max(8, limpio / ratioImg)).toFixed(1)));
+    }
+  };
 
   const subirFotoBucket = async (file: File, prefijo: string): Promise<string | null> => {
     setSubiendoFoto(true);
@@ -798,7 +850,6 @@ export default function App() {
 
               {adminTab === 'estilos' && (
                 <div style={{ display: 'grid', gap: 18 }}>
-                  {/* Fotos reales por estilo de remera */}
                   <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <h2 style={{ margin: 0, fontSize: 17 }}>Fotos reales de remera por estilo (opcional, blanca lisa PNG/JPG)</h2>
                     <div style={{ fontSize: 12, color: '#cbd5e1' }}>
@@ -1131,15 +1182,16 @@ export default function App() {
               )}
 
               <div
+                ref={visorRef}
                 style={{
-                  minHeight: 370,
+                  height: 360,
                   borderRadius: 14,
                   background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)',
                   position: 'relative',
                   overflow: 'hidden',
                   display: 'grid',
                   placeItems: 'center',
-                  padding: '16px 12px 44px',
+                  padding: '12px 12px 42px',
                 }}
               >
                 <div
@@ -1147,7 +1199,7 @@ export default function App() {
                     width: `${remeraAnchoPx}px`,
                     height: `${remeraLargoPx}px`,
                     position: 'relative',
-                    transition: 'width 0.15s ease, height 0.15s ease',
+                    transition: 'width 0.12s ease, height 0.12s ease',
                     display: 'grid',
                     placeItems: 'center',
                   }}
@@ -1157,12 +1209,7 @@ export default function App() {
                       <img
                         src={fotoEstiloActual}
                         alt={varianteActual.estilo}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain',
-                          display: 'block',
-                        }}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                       />
                       <div
                         style={{
@@ -1198,12 +1245,12 @@ export default function App() {
                       alt="Estampa en remera"
                       style={{
                         position: 'absolute',
-                        top: '48%',
+                        top: '50%',
                         left: '50%',
                         width: `${estampaAnchoPx}px`,
                         height: `${estampaAltoPx}px`,
-                        objectFit: 'contain',
-                        transform: `translate(calc(-50% + ${posX}%), calc(-50% + ${posY}%))`,
+                        objectFit: bloquearProporcion ? 'contain' : 'fill',
+                        transform: `translate(calc(-50% + ${offsetXPx.toFixed(1)}px), calc(-50% + ${offsetYPx.toFixed(1)}px))`,
                         pointerEvents: 'none',
                         filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))',
                       }}
@@ -1228,10 +1275,65 @@ export default function App() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11, fontWeight: 700 }}>
-                <label>Mover X <input type="range" min={-25} max={25} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Mover Y <input type="range" min={-25} max={25} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Ancho ({anchoRealCm.toFixed(0)} cm) <input type="range" min={8} max={maxAnchoEstampaCm} step={1} value={anchoRealCm} onChange={(e) => setAnchoEstampaCm(Number(e.target.value))} style={{ width: '100%' }} /></label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de estampa sincronizada</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !bloquearProporcion;
+                    setBloquearProporcion(next);
+                    if (next) {
+                      setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, anchoRealCm * ratioImg)).toFixed(1)));
+                    }
+                  }}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 8,
+                    border: '1px solid #002b8e',
+                    background: bloquearProporcion ? '#002b8e' : '#fff',
+                    color: bloquearProporcion ? '#fff' : '#002b8e',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {bloquearProporcion ? 'Proporción bloqueada' : 'Largo libre'}
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
+                <label>
+                  Ancho ({anchoRealCm.toFixed(1)} cm)
+                  <input
+                    type="range"
+                    min={8}
+                    max={maxAnchoEstampaCm}
+                    step={0.5}
+                    value={anchoRealCm}
+                    onChange={(e) => onCambiarAnchoCm(Number(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Largo ({altoRealCm.toFixed(1)} cm)
+                  <input
+                    type="range"
+                    min={8}
+                    max={maxAltoEstampaCm}
+                    step={0.5}
+                    value={altoRealCm}
+                    onChange={(e) => onCambiarAltoCm(Number(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Mover X ({posX}%)
+                  <input type="range" min={-25} max={25} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  Mover Y ({posY}%)
+                  <input type="range" min={-25} max={25} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} />
+                </label>
               </div>
 
               <div>
