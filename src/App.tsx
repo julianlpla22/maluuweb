@@ -315,7 +315,6 @@ export default function App() {
   const visorRef = useRef<HTMLDivElement | null>(null);
   const [visorBox, setVisorBox] = useState({ width: 440, height: 420 });
 
-  // Arrastre directo en portada
   const [arrastrarPortada, setArrastrarPortada] = useState(false);
   const dragRef = useRef<{ target: 'logo' | 'redes'; startX: number; startY: number; origX: number; origY: number } | null>(null);
 
@@ -511,12 +510,53 @@ export default function App() {
 
   const guardarPortadaCompleta = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portada));
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-      method: 'PATCH', headers: restHeaders,
-      body: JSON.stringify({ portada_json: portada, video_portada_url: videoPortadaUrl.trim(), guia_talles_url: guiaTallesUrl.trim(), mail_webhook_url: mailWebhookUrl.trim() }),
-    });
-    setMensajeAdmin(res.ok ? 'Portada y configuración guardadas.' : 'Guardado en navegador (agregá portada_json en SQL para persistir en DB).');
+    setGuardando(true);
+    try {
+      localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portada));
+      const payload = {
+        id: 'default',
+        portada_json: portada,
+        video_portada_url: videoPortadaUrl.trim(),
+        guia_talles_url: guiaTallesUrl.trim(),
+        mail_webhook_url: mailWebhookUrl.trim(),
+      };
+
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
+        method: 'PATCH',
+        headers: { ...restHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify(payload),
+      });
+
+      const raw = await res.text();
+      let updatedRows: unknown[] = [];
+      try {
+        updatedRows = raw ? JSON.parse(raw) : [];
+      } catch {
+        updatedRows = [];
+      }
+
+      if (!res.ok) {
+        setMensajeAdmin(`Error DB (${res.status}): ${resumirErrorHttp(res.status, raw)}`);
+        return;
+      }
+
+      if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+        const ins = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas`, {
+          method: 'POST',
+          headers: { ...restHeaders, Prefer: 'return=representation' },
+          body: JSON.stringify(payload),
+        });
+        if (!ins.ok) {
+          setMensajeAdmin(`No se actualizó fila default (RLS/POST ${ins.status}): ${resumirErrorHttp(ins.status, await ins.text())}`);
+          return;
+        }
+      }
+
+      setMensajeAdmin('Portada y configuración guardadas en Supabase.');
+      await cargarTodo();
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const moverRedOrden = (idx: number, dir: -1 | 1) => {
@@ -699,7 +739,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Vista previa interactiva de portada */}
                   <header style={{ background: 'linear-gradient(135deg, #002b8e 0%, #001f6b 100%)', color: '#fff', padding: '24px 16px', borderRadius: 14, overflow: 'hidden' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', textAlign: portada.alineacion }}>
                       <img
