@@ -292,61 +292,108 @@ function DinoSvg({ size = 84, flip = false, color = '#4ade80', belly = '#fef08a'
       }}
       aria-hidden="true"
     >
-      {/* Cola */}
       <path d="M 10 78 Q 22 64 38 72 L 44 92 L 24 94 Z" fill={color} stroke={accent} strokeWidth="3" strokeLinejoin="round" />
-      {/* Espinas dorsales */}
       <polygon points="48,46 54,32 60,46" fill="#fde047" stroke={accent} strokeWidth="2" />
       <polygon points="60,40 67,25 73,40" fill="#fde047" stroke={accent} strokeWidth="2" />
       <polygon points="73,40 79,28 84,42" fill="#fde047" stroke={accent} strokeWidth="2" />
-      {/* Cuerpo */}
       <path d="M 36 68 Q 38 42 66 40 L 82 20 Q 98 14 108 24 Q 114 34 102 44 L 88 48 Q 92 74 82 90 L 66 90 L 64 76 L 54 76 L 52 92 L 36 92 Z" fill={color} stroke={accent} strokeWidth="3" strokeLinejoin="round" />
-      {/* Panza */}
       <path d="M 55 58 Q 68 58 74 82 L 56 83 Q 50 70 55 58 Z" fill={belly} />
-      {/* Brazos */}
       <path d="M 88 52 L 99 58 L 93 64" fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      {/* Ojo */}
       <circle cx="96" cy="28" r="5.5" fill="#fff" />
       <circle cx="98" cy="28" r="2.8" fill="#0f172a" />
-      {/* Sonrisa */}
       <path d="M 94 37 Q 102 40 107 36" fill="none" stroke="#0f172a" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }
 
-function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
-  const pasos = [
-    {
-      speaker: 'grande' as const,
-      texto: '¿Viste cómo funciona Malu?',
-      cta: false,
-    },
-    {
-      speaker: 'chico' as const,
-      texto: 'No, ¿cómo?',
-      cta: false,
-    },
-    {
-      speaker: 'grande' as const,
-      texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.',
-      cta: false,
-    },
-    {
-      speaker: 'chico' as const,
-      texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.',
-      cta: true,
-    },
-  ];
+const PASOS_DINO = [
+  {
+    speaker: 'grande' as const,
+    texto: '¿Viste cómo funciona Malu?',
+    voz: 'hombre' as const,
+  },
+  {
+    speaker: 'chico' as const,
+    texto: 'No, ¿cómo?',
+    voz: 'chica' as const,
+  },
+  {
+    speaker: 'grande' as const,
+    texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.',
+    voz: 'hombre' as const,
+  },
+  {
+    speaker: 'chico' as const,
+    texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.',
+    voz: 'chica' as const,
+  },
+];
 
+function DinoDialogoBanner({
+  onIrEstampas,
+  audioActivo,
+  onToggleAudio,
+}: {
+  onIrEstampas: () => void;
+  audioActivo: boolean;
+  onToggleAudio: () => void;
+}) {
   const [pasoIdx, setPasoIdx] = useState(0);
+  const [hablando, setHablando] = useState(false);
+
+  const hablarPaso = (idx: number) => {
+    if (!audioActivo || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const paso = PASOS_DINO[idx];
+    window.speechSynthesis.cancel();
+
+    const voices = window.speechSynthesis.getVoices();
+    const esVoices = voices.filter((v) => /es(-|_|$)/i.test(v.lang));
+    const pool = esVoices.length > 0 ? esVoices : voices;
+
+    const vozHombre =
+      pool.find((v) => /jorge|diego|carlos|mateo|raul|enrique|male|man|masculine/i.test(v.name)) ||
+      pool[0];
+    const vozChica =
+      pool.find((v) => /lucia|sofia|camila|valentina|paulina|helena|sabina|mia|female|woman|girl/i.test(v.name)) ||
+      pool[Math.min(1, Math.max(0, pool.length - 1))];
+
+    const utter = new SpeechSynthesisUtterance(paso.texto);
+    utter.lang = 'es-AR';
+    if (paso.voz === 'hombre') {
+      if (vozHombre) utter.voice = vozHombre;
+      utter.pitch = 0.82;
+      utter.rate = 0.98;
+    } else {
+      if (vozChica) utter.voice = vozChica;
+      utter.pitch = 1.32;
+      utter.rate = 1.06;
+    }
+    utter.volume = 0.95;
+    utter.onstart = () => setHablando(true);
+    utter.onend = () => setHablando(false);
+    utter.onerror = () => setHablando(false);
+    window.speechSynthesis.speak(utter);
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setPasoIdx((prev) => (prev + 1) % pasos.length);
-    }, 3400);
+      setPasoIdx((prev) => (prev + 1) % PASOS_DINO.length);
+    }, 3800);
     return () => window.clearInterval(timer);
   }, []);
 
-  const actual = pasos[pasoIdx];
+  useEffect(() => {
+    if (!audioActivo) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setHablando(false);
+      return;
+    }
+    hablarPaso(pasoIdx);
+  }, [pasoIdx, audioActivo]);
+
+  const actual = PASOS_DINO[pasoIdx];
 
   return (
     <div
@@ -359,6 +406,39 @@ function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
         backdropFilter: 'blur(6px)',
       }}
     >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
+          {audioActivo ? (hablando ? '🔊 Voces activas + música suave' : '🎵 Música suave activa') : '🔇 Sonido desactivado'}
+        </span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {audioActivo && (
+            <button
+              type="button"
+              onClick={() => hablarPaso(pasoIdx)}
+              style={{ padding: '5px 11px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
+            >
+              ▶ Repetir voz
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleAudio}
+            style={{
+              padding: '5px 12px',
+              borderRadius: 999,
+              border: 'none',
+              background: audioActivo ? '#22c55e' : 'rgba(255,255,255,0.18)',
+              color: audioActivo ? '#052e16' : '#fff',
+              fontSize: 11,
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            {audioActivo ? '🔊 Silenciar' : '🔇 Activar sonido y música'}
+          </button>
+        </div>
+      </div>
+
       <div
         style={{
           display: 'grid',
@@ -367,13 +447,11 @@ function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
           gap: 14,
         }}
       >
-        {/* Dino grande izquierda */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', animation: 'dinoFloat 2.8s ease-in-out infinite' }}>
           <DinoSvg size={102} color="#4ade80" belly="#fef08a" accent="#14532d" />
-          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.6, color: '#bbf7d0', marginTop: -4 }}>DINO MALU</span>
+          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.6, color: '#bbf7d0', marginTop: -4 }}>DINO (VOZ CHICO)</span>
         </div>
 
-        {/* Burbuja de diálogo central */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
           <div
             style={{
@@ -391,10 +469,10 @@ function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <span style={{ fontSize: 11, fontWeight: 900, color: actual.speaker === 'grande' ? '#15803d' : '#0369a1' }}>
-                {actual.speaker === 'grande' ? '🦕 Dino grande' : '🦖 Dino chiquito'}
+                {actual.speaker === 'grande' ? '🦕 Dino grande (voz masculina)' : '🦖 Dino chiquito (voz femenina)'}
               </span>
               <div style={{ display: 'flex', gap: 5 }}>
-                {pasos.map((_, i) => (
+                {PASOS_DINO.map((_, i) => (
                   <button
                     key={i}
                     type="button"
@@ -437,10 +515,9 @@ function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
           </button>
         </div>
 
-        {/* Dino chiquito derecha */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', animation: 'dinoFloatAlt 2.4s ease-in-out infinite' }}>
           <DinoSvg size={66} flip color="#38bdf8" belly="#e0f2fe" accent="#0369a1" />
-          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.4, color: '#bae6fd', marginTop: -2 }}>MINI DINO</span>
+          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.4, color: '#bae6fd', marginTop: -2 }}>MINI (VOZ CHICA)</span>
         </div>
       </div>
     </div>
@@ -450,6 +527,10 @@ function DinoDialogoBanner({ onIrEstampas }: { onIrEstampas: () => void }) {
 export default function App() {
   const [seccion, setSeccion] = useState<SeccionPrincipal>('Tienda');
   const [categoriaActiva, setCategoriaActiva] = useState<Categoria>('Todos');
+
+  const [audioActivo, setAudioActivo] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const musicTimerRef = useRef<number | null>(null);
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [estampas, setEstampas] = useState<Estampa[]>([]);
@@ -561,6 +642,65 @@ export default function App() {
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensajeAdmin, setMensajeAdmin] = useState('');
+
+  useEffect(() => {
+    if (!audioActivo || mostrarAdmin) {
+      if (musicTimerRef.current) {
+        window.clearInterval(musicTimerRef.current);
+        musicTimerRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      return;
+    }
+
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    audioCtxRef.current = ctx;
+
+    const acordes = [
+      [261.63, 329.63, 392.0],
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 349.23],
+      [196.0, 246.94, 392.0],
+    ];
+    let step = 0;
+
+    const tocarAcorde = () => {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const freqs = acordes[step % acordes.length];
+      step++;
+      const now = ctx.currentTime;
+      freqs.forEach((f) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.014, now + 0.6);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 3.7);
+      });
+    };
+
+    tocarAcorde();
+    musicTimerRef.current = window.setInterval(tocarAcorde, 3800);
+
+    return () => {
+      if (musicTimerRef.current) {
+        window.clearInterval(musicTimerRef.current);
+        musicTimerRef.current = null;
+      }
+      ctx.close().catch(() => {});
+      audioCtxRef.current = null;
+    };
+  }, [audioActivo, mostrarAdmin]);
 
   const etiquetasGrupos: Record<GrupoEstampa, string> = useMemo(
     () => ({ ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}) }),
@@ -1458,7 +1598,11 @@ export default function App() {
             )}
           </div>
 
-          <DinoDialogoBanner onIrEstampas={() => { setSeccion('Estampas'); window.scrollTo({ top: 380, behavior: 'smooth' }); }} />
+          <DinoDialogoBanner
+            audioActivo={audioActivo}
+            onToggleAudio={() => setAudioActivo((v) => !v)}
+            onIrEstampas={() => { setSeccion('Estampas'); window.scrollTo({ top: 380, behavior: 'smooth' }); }}
+          />
         </div>
       </header>
 
