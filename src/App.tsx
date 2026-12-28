@@ -185,7 +185,7 @@ const limpiarClave = (txt: string) =>
 const resumirErrorHttp = (status: number, raw: string) => {
   const limpio = raw.trim();
   if (limpio.startsWith('<!DOCTYPE') || limpio.startsWith('<html')) {
-    return `HTTP ${status} de Supabase Storage (fallo temporal del servidor, reintentá en unos minutos).`;
+    return `HTTP ${status} de Supabase (fallo temporal del servidor, reintentá en unos minutos).`;
   }
   return limpio.slice(0, 220);
 };
@@ -623,34 +623,125 @@ export default function App() {
 
   const crearCarpeta = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!carpetaNombre.trim()) return;
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, { method: 'POST', headers: restHeaders, body: JSON.stringify({ grupo: estGrupo, nombre: carpetaNombre.trim() }) });
-    if (res.ok) { setCarpetaNombre(''); setEstSubseccion(carpetaNombre.trim()); setMensajeAdmin('Carpeta creada.'); await cargarTodo(); }
+    const limpio = carpetaNombre.trim();
+    if (!limpio) return;
+    setGuardando(true);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, {
+        method: 'POST',
+        headers: { ...restHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ grupo: estGrupo, nombre: limpio }),
+      });
+      if (!res.ok) {
+        setMensajeAdmin(`Error al crear carpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`);
+        return;
+      }
+      setCarpetaNombre('');
+      setEstSubseccion(limpio);
+      setMensajeAdmin(`Carpeta "${limpio}" creada en ${estGrupo}.`);
+      await cargarTodo();
+    } finally { setGuardando(false); }
   };
 
   const renombrarCarpeta = async (sub: SubseccionEstampa, nuevoNombre: string) => {
     const limpio = nuevoNombre.trim();
     if (!limpio || limpio === sub.nombre) return;
-    await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ nombre: limpio }) });
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ subseccion: limpio }) });
-    setCarpetaRenombrarId(null); setMensajeAdmin('Carpeta renombrada.'); await cargarTodo();
+    setGuardando(true);
+    try {
+      const rSub = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, {
+        method: 'PATCH',
+        headers: { ...restHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ nombre: limpio }),
+      });
+      if (!rSub.ok) {
+        setMensajeAdmin(`Error al renombrar carpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`);
+        return;
+      }
+      await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, {
+        method: 'PATCH',
+        headers: restHeaders,
+        body: JSON.stringify({ subseccion: limpio }),
+      });
+      setCarpetaRenombrarId(null);
+      setMensajeAdmin('Carpeta renombrada.');
+      await cargarTodo();
+    } finally { setGuardando(false); }
+  };
+
+  const moverEstampaRequest = async (id: string, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { ...restHeaders, Prefer: 'return=representation' },
+      body: JSON.stringify({ tipo, subseccion }),
+    });
+    const raw = await res.text();
+    if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, raw) };
+    let rows: unknown[] = [];
+    try { rows = raw ? JSON.parse(raw) : []; } catch { rows = []; }
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: false, error: 'No se actualizó ninguna fila (revisá RLS/UPDATE en public.estampas).' };
+    }
+    return { ok: true };
   };
 
   const moverEstampa = async (id: string, tipo: GrupoEstampa, subseccion: string) => {
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ tipo, subseccion }) });
-    setMensajeAdmin(`Movida a ${tipo} / ${subseccion}.`); await cargarTodo();
+    setGuardando(true);
+    try {
+      const res = await moverEstampaRequest(id, tipo, subseccion);
+      if (!res.ok) {
+        setMensajeAdmin(`No se pudo mover: ${res.error}`);
+        return;
+      }
+      setEstampas((prev) => prev.map((e) => (e.id === id ? { ...e, tipo, subseccion } : e)));
+      setMensajeAdmin(`Movida a ${tipo} / ${subseccion}.`);
+      await cargarTodo();
+    } finally { setGuardando(false); }
+  };
+
+  const copiarEstampaRequest = async (est: Estampa, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
+      method: 'POST',
+      headers: { ...restHeaders, Prefer: 'return=representation' },
+      body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: est.precio_base || 0, imagen_url: est.imagen_url }),
+    });
+    if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, await res.text()) };
+    return { ok: true };
   };
 
   const copiarEstampa = async (est: Estampa, tipo: GrupoEstampa, subseccion: string) => {
-    await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: restHeaders, body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: 0, imagen_url: est.imagen_url }) });
-    setMensajeAdmin(`Copiada a ${tipo} / ${subseccion}.`); await cargarTodo();
+    setGuardando(true);
+    try {
+      const res = await copiarEstampaRequest(est, tipo, subseccion);
+      if (!res.ok) {
+        setMensajeAdmin(`No se pudo copiar: ${res.error}`);
+        return;
+      }
+      setMensajeAdmin(`Copiada a ${tipo} / ${subseccion}.`);
+      await cargarTodo();
+    } finally { setGuardando(false); }
   };
 
   const aplicarLote = async (modo: 'mover' | 'copiar') => {
     const elegidas = estampas.filter((e) => seleccionEstampas.includes(e.id));
     if (!elegidas.length) return;
-    await Promise.all(elegidas.map((e) => (modo === 'mover' ? moverEstampa(e.id, destinoLoteGrupo, destinoLoteCarpeta) : copiarEstampa(e, destinoLoteGrupo, destinoLoteCarpeta))));
-    setSeleccionEstampas([]);
+    setGuardando(true);
+    try {
+      const results = await Promise.all(
+        elegidas.map((e) =>
+          modo === 'mover'
+            ? moverEstampaRequest(e.id, destinoLoteGrupo, destinoLoteCarpeta)
+            : copiarEstampaRequest(e, destinoLoteGrupo, destinoLoteCarpeta)
+        )
+      );
+      const fallos = results.filter((r) => !r.ok);
+      if (fallos.length > 0) {
+        setMensajeAdmin(`Se completaron ${results.length - fallos.length}/${results.length}. Error: ${fallos[0].error}`);
+      } else {
+        setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${destinoLoteGrupo} / ${destinoLoteCarpeta}.`);
+      }
+      setSeleccionEstampas([]);
+      await cargarTodo();
+    } finally { setGuardando(false); }
   };
 
   const borrarRegistro = async (tabla: string, id: string) => {
@@ -874,7 +965,7 @@ export default function App() {
                     <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas de {estGrupo}</h2>
                     <form onSubmit={crearCarpeta} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
-                      <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear carpeta</button>
+                      <button type="submit" disabled={guardando} style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear carpeta</button>
                     </form>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => (
@@ -898,10 +989,10 @@ export default function App() {
                   {seleccionEstampas.length > 0 && (
                     <div style={{ background: '#1e3a8a', padding: 14, borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       <strong>{seleccionEstampas.length} seleccionadas:</strong>
-                      <select value={destinoLoteGrupo} onChange={(e) => setDestinoLoteGrupo(e.target.value as GrupoEstampa)} style={{ ...inputDark, width: 130 }}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
+                      <select value={destinoLoteGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setDestinoLoteGrupo(g); setDestinoLoteCarpeta(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={{ ...inputDark, width: 130 }}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
                       <select value={destinoLoteCarpeta} onChange={(e) => setDestinoLoteCarpeta(e.target.value)} style={{ ...inputDark, width: 170 }}>{subsecciones.filter((s) => s.grupo === destinoLoteGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
-                      <button type="button" onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover</button>
-                      <button type="button" onClick={() => aplicarLote('copiar')} style={{ ...btnAzul, padding: '8px 14px', fontWeight: 800 }}>Copiar</button>
+                      <button type="button" disabled={guardando} onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover</button>
+                      <button type="button" disabled={guardando} onClick={() => aplicarLote('copiar')} style={{ ...btnAzul, padding: '8px 14px', fontWeight: 800 }}>Copiar</button>
                     </div>
                   )}
 
@@ -911,9 +1002,19 @@ export default function App() {
                         <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
                         {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
                         <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion}</div>
-                        <select value={est.subseccion} onChange={(e) => moverEstampa(est.id, est.tipo, e.target.value)} style={{ ...inputDark, width: 150, padding: '6px 8px', fontSize: 12 }}>{subsecciones.filter((s) => s.grupo === est.tipo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
-                        <button type="button" onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
-                        <button type="button" onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
+                        <select
+                          disabled={guardando}
+                          value={subsecciones.some((s) => s.grupo === est.tipo && s.nombre === est.subseccion) ? est.subseccion : ''}
+                          onChange={(e) => { if (e.target.value) moverEstampa(est.id, est.tipo, e.target.value); }}
+                          style={{ ...inputDark, width: 165, padding: '6px 8px', fontSize: 12 }}
+                        >
+                          {!subsecciones.some((s) => s.grupo === est.tipo && s.nombre === est.subseccion) && (
+                            <option value="">{est.subseccion} (sin carpeta)</option>
+                          )}
+                          {subsecciones.filter((s) => s.grupo === est.tipo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
+                        </select>
+                        <button type="button" disabled={guardando} onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
+                        <button type="button" disabled={guardando} onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
                       </div>
                     ))}
                   </div>
