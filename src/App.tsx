@@ -87,6 +87,7 @@ interface ConfigPortada {
   redesX: number;
   redesY: number;
   redes: RedPortada[];
+  etiquetasGrupos?: Record<GrupoEstampa, string>;
 }
 
 const SUPABASE_URL = 'https://ntyzwxqycacpadvhtacl.supabase.co';
@@ -102,6 +103,11 @@ const FACEBOOK_URL = 'https://www.facebook.com/search/top?q=MA%20LU';
 const MAPS_URL =
   'https://www.google.com/maps/search/?api=1&query=Calle+8+774+La+Plata+Buenos+Aires+Argentina';
 
+const ETIQUETAS_GRUPOS_DEFAULT: Record<GrupoEstampa, string> = {
+  Semitono: 'Semitono',
+  Entera: 'Entera',
+};
+
 const PORTADA_DEFAULT: ConfigPortada = {
   titulo: 'Indumentaria personalizada',
   subtitulo: 'Bebés · Niños · Damas · Adultos — Galería Panamericana, Calle 8 N° 774',
@@ -115,6 +121,7 @@ const PORTADA_DEFAULT: ConfigPortada = {
     { id: 'ig', label: 'MALU.COMICS', url: INSTAGRAM_URL, icono: '📸', colorHex: '#d6249f' },
     { id: 'fb', label: 'MA LU', url: FACEBOOK_URL, icono: '📘', colorHex: '#1877f2' },
   ],
+  etiquetasGrupos: ETIQUETAS_GRUPOS_DEFAULT,
 };
 
 const CATEGORIAS: Categoria[] = ['Todos', 'Bebés', 'Niños', 'Damas', 'Adultos'];
@@ -271,7 +278,13 @@ export default function App() {
   const [portada, setPortada] = useState<ConfigPortada>(() => {
     try {
       const saved = localStorage.getItem(PORTADA_LOCAL_KEY);
-      return saved ? { ...PORTADA_DEFAULT, ...JSON.parse(saved) } : PORTADA_DEFAULT;
+      if (!saved) return PORTADA_DEFAULT;
+      const parsed = JSON.parse(saved);
+      return {
+        ...PORTADA_DEFAULT,
+        ...parsed,
+        etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(parsed?.etiquetasGrupos || {}) },
+      };
     } catch { return PORTADA_DEFAULT; }
   });
   const [videoPortadaUrl, setVideoPortadaUrl] = useState('');
@@ -336,6 +349,9 @@ export default function App() {
   const [estGrupo, setEstGrupo] = useState<GrupoEstampa>('Semitono');
   const [estSubseccion, setEstSubseccion] = useState('Remera negra');
   const [estImagenUrl, setEstImagenUrl] = useState('');
+  const [carpetaGrupoActiva, setCarpetaGrupoActiva] = useState<GrupoEstampa>('Semitono');
+  const [grupoEditando, setGrupoEditando] = useState<GrupoEstampa | null>(null);
+  const [grupoEditandoTexto, setGrupoEditandoTexto] = useState('');
   const [carpetaNombre, setCarpetaNombre] = useState('');
   const [carpetaRenombrarId, setCarpetaRenombrarId] = useState<string | null>(null);
   const [carpetaRenombrarTexto, setCarpetaRenombrarTexto] = useState('');
@@ -356,6 +372,11 @@ export default function App() {
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensajeAdmin, setMensajeAdmin] = useState('');
+
+  const etiquetasGrupos: Record<GrupoEstampa, string> = useMemo(
+    () => ({ ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}) }),
+    [portada.etiquetasGrupos]
+  );
 
   const cargarTodo = async () => {
     setCargando(true);
@@ -390,7 +411,14 @@ export default function App() {
             setFotosEstilos(cfgs[0].fotos_estilos_json);
           }
           if (cfgs[0].portada_json && typeof cfgs[0].portada_json === 'object') {
-            const merged = { ...PORTADA_DEFAULT, ...cfgs[0].portada_json };
+            const merged: ConfigPortada = {
+              ...PORTADA_DEFAULT,
+              ...cfgs[0].portada_json,
+              etiquetasGrupos: {
+                ...ETIQUETAS_GRUPOS_DEFAULT,
+                ...(cfgs[0].portada_json?.etiquetasGrupos || {}),
+              },
+            };
             setPortada(merged);
             localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(merged));
           }
@@ -508,14 +536,15 @@ export default function App() {
     } finally { setSubiendoFoto(false); }
   };
 
-  const guardarPortadaCompleta = async (e?: React.FormEvent) => {
+  const guardarPortadaCompleta = async (e?: React.FormEvent, portadaOverride?: ConfigPortada) => {
     e?.preventDefault();
+    const portadaGuardar = portadaOverride || portada;
     setGuardando(true);
     try {
-      localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portada));
+      localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portadaGuardar));
       const payload = {
         id: 'default',
-        portada_json: portada,
+        portada_json: portadaGuardar,
         video_portada_url: videoPortadaUrl.trim(),
         guia_talles_url: guiaTallesUrl.trim(),
         mail_webhook_url: mailWebhookUrl.trim(),
@@ -552,11 +581,27 @@ export default function App() {
         }
       }
 
-      setMensajeAdmin('Portada y configuración guardadas en Supabase.');
+      setMensajeAdmin('Configuración guardada en Supabase.');
       await cargarTodo();
     } finally {
       setGuardando(false);
     }
+  };
+
+  const guardarEtiquetaGrupoPrincipal = async (grupo: GrupoEstampa, nuevoNombre: string) => {
+    const limpio = nuevoNombre.trim();
+    if (!limpio) return;
+    const nextPortada: ConfigPortada = {
+      ...portada,
+      etiquetasGrupos: {
+        ...ETIQUETAS_GRUPOS_DEFAULT,
+        ...(portada.etiquetasGrupos || {}),
+        [grupo]: limpio,
+      },
+    };
+    setPortada(nextPortada);
+    setGrupoEditando(null);
+    await guardarPortadaCompleta(undefined, nextPortada);
   };
 
   const moverRedOrden = (idx: number, dir: -1 | 1) => {
@@ -630,15 +675,16 @@ export default function App() {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, {
         method: 'POST',
         headers: { ...restHeaders, Prefer: 'return=representation' },
-        body: JSON.stringify({ grupo: estGrupo, nombre: limpio }),
+        body: JSON.stringify({ grupo: carpetaGrupoActiva, nombre: limpio }),
       });
       if (!res.ok) {
-        setMensajeAdmin(`Error al crear carpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`);
+        setMensajeAdmin(`Error al crear subcarpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`);
         return;
       }
       setCarpetaNombre('');
+      setEstGrupo(carpetaGrupoActiva);
       setEstSubseccion(limpio);
-      setMensajeAdmin(`Carpeta "${limpio}" creada en ${estGrupo}.`);
+      setMensajeAdmin(`Subcarpeta "${limpio}" creada en ${etiquetasGrupos[carpetaGrupoActiva]}.`);
       await cargarTodo();
     } finally { setGuardando(false); }
   };
@@ -654,7 +700,7 @@ export default function App() {
         body: JSON.stringify({ nombre: limpio }),
       });
       if (!rSub.ok) {
-        setMensajeAdmin(`Error al renombrar carpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`);
+        setMensajeAdmin(`Error al renombrar subcarpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`);
         return;
       }
       await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, {
@@ -663,7 +709,7 @@ export default function App() {
         body: JSON.stringify({ subseccion: limpio }),
       });
       setCarpetaRenombrarId(null);
-      setMensajeAdmin('Carpeta renombrada.');
+      setMensajeAdmin('Subcarpeta renombrada.');
       await cargarTodo();
     } finally { setGuardando(false); }
   };
@@ -693,7 +739,7 @@ export default function App() {
         return;
       }
       setEstampas((prev) => prev.map((e) => (e.id === id ? { ...e, tipo, subseccion } : e)));
-      setMensajeAdmin(`Movida a ${tipo} / ${subseccion}.`);
+      setMensajeAdmin(`Movida a ${etiquetasGrupos[tipo]} / ${subseccion}.`);
       await cargarTodo();
     } finally { setGuardando(false); }
   };
@@ -716,7 +762,7 @@ export default function App() {
         setMensajeAdmin(`No se pudo copiar: ${res.error}`);
         return;
       }
-      setMensajeAdmin(`Copiada a ${tipo} / ${subseccion}.`);
+      setMensajeAdmin(`Copiada a ${etiquetasGrupos[tipo]} / ${subseccion}.`);
       await cargarTodo();
     } finally { setGuardando(false); }
   };
@@ -737,7 +783,7 @@ export default function App() {
       if (fallos.length > 0) {
         setMensajeAdmin(`Se completaron ${results.length - fallos.length}/${results.length}. Error: ${fallos[0].error}`);
       } else {
-        setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${destinoLoteGrupo} / ${destinoLoteCarpeta}.`);
+        setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${etiquetasGrupos[destinoLoteGrupo]} / ${destinoLoteCarpeta}.`);
       }
       setSeleccionEstampas([]);
       await cargarTodo();
@@ -951,24 +997,59 @@ export default function App() {
               {adminTab === 'estampas' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <form onSubmit={guardarEstampa} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Subir estampa y elegir carpeta destino</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Subir estampa y elegir carpeta principal + subcarpeta</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
-                      <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
+                      <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
+                        <option value="Semitono">{etiquetasGrupos.Semitono}</option>
+                        <option value="Entera">{etiquetasGrupos.Entera}</option>
+                      </select>
                       <select value={estSubseccion} onChange={(e) => setEstSubseccion(e.target.value)} style={inputDark}>{subsecciones.filter((s) => s.grupo === estGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
                     </div>
                     <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar estampa</button>
                   </form>
 
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas de {estGrupo}</h2>
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas principales (editar nombre y seleccionar)</h2>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {(['Semitono', 'Entera'] as const).map((g) => {
+                        const activa = carpetaGrupoActiva === g;
+                        const cantidad = subsecciones.filter((s) => s.grupo === g).length;
+                        return (
+                          <div key={g} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: activa ? '#2563eb' : '#0f172a', padding: '8px 12px', borderRadius: 12, border: activa ? '1px solid #93c5fd' : '1px solid #334155' }}>
+                            {grupoEditando === g ? (
+                              <>
+                                <input
+                                  value={grupoEditandoTexto}
+                                  onChange={(e) => setGrupoEditandoTexto(e.target.value)}
+                                  style={{ ...inputDark, width: 140, padding: '4px 8px', fontSize: 12 }}
+                                />
+                                <button type="button" disabled={guardando} onClick={() => guardarEtiquetaGrupoPrincipal(g, grupoEditandoTexto)} style={{ ...btnVerde, width: 'auto', padding: '4px 10px', fontSize: 12 }}>Guardar</button>
+                                <button type="button" onClick={() => setGrupoEditando(null)} style={{ ...btnSecundario, padding: '4px 8px', fontSize: 12 }}>✕</button>
+                              </>
+                            ) : (
+                              <>
+                                <button type="button" onClick={() => { setCarpetaGrupoActiva(g); setEstGrupo(g); const firstSub = subsecciones.find((s) => s.grupo === g)?.nombre; if (firstSub) setEstSubseccion(firstSub); }} style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 900, cursor: 'pointer', fontSize: 13 }}>
+                                  {etiquetasGrupos[g]} ({cantidad})
+                                </button>
+                                <button type="button" title="Editar nombre de carpeta principal" onClick={() => { setGrupoEditando(g); setGrupoEditandoTexto(etiquetasGrupos[g]); }} style={{ background: 'rgba(255,255,255,0.14)', border: 'none', color: '#fde047', borderRadius: 6, padding: '3px 7px', cursor: 'pointer', fontSize: 12, fontWeight: 800 }}>
+                                  ✏️ Editar
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#93c5fd' }}>Subcarpetas dentro de {etiquetasGrupos[carpetaGrupoActiva]}:</div>
                     <form onSubmit={crearCarpeta} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder="Nueva carpeta" style={{ ...inputDark, flex: 1, minWidth: 200 }} />
-                      <button type="submit" disabled={guardando} style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear carpeta</button>
+                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder={`Nueva subcarpeta en ${etiquetasGrupos[carpetaGrupoActiva]}`} style={{ ...inputDark, flex: 1, minWidth: 200 }} />
+                      <button type="submit" disabled={guardando} style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear subcarpeta</button>
                     </form>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {subsecciones.filter((s) => s.grupo === estGrupo).map((s) => (
+                      {subsecciones.filter((s) => s.grupo === carpetaGrupoActiva).map((s) => (
                         <div key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '6px 10px', borderRadius: 999, fontSize: 12 }}>
                           {carpetaRenombrarId === s.id ? (
                             <>
@@ -989,7 +1070,10 @@ export default function App() {
                   {seleccionEstampas.length > 0 && (
                     <div style={{ background: '#1e3a8a', padding: 14, borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       <strong>{seleccionEstampas.length} seleccionadas:</strong>
-                      <select value={destinoLoteGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setDestinoLoteGrupo(g); setDestinoLoteCarpeta(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={{ ...inputDark, width: 130 }}><option value="Semitono">Semitono</option><option value="Entera">Entera</option></select>
+                      <select value={destinoLoteGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setDestinoLoteGrupo(g); setDestinoLoteCarpeta(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={{ ...inputDark, width: 150 }}>
+                        <option value="Semitono">{etiquetasGrupos.Semitono}</option>
+                        <option value="Entera">{etiquetasGrupos.Entera}</option>
+                      </select>
                       <select value={destinoLoteCarpeta} onChange={(e) => setDestinoLoteCarpeta(e.target.value)} style={{ ...inputDark, width: 170 }}>{subsecciones.filter((s) => s.grupo === destinoLoteGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
                       <button type="button" disabled={guardando} onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover</button>
                       <button type="button" disabled={guardando} onClick={() => aplicarLote('copiar')} style={{ ...btnAzul, padding: '8px 14px', fontWeight: 800 }}>Copiar</button>
@@ -997,26 +1081,43 @@ export default function App() {
                   )}
 
                   <div style={{ display: 'grid', gap: 8 }}>
-                    {estampas.map((est) => (
-                      <div key={est.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#1e293b', padding: 10, borderRadius: 10 }}>
-                        <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
-                        {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
-                        <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {est.tipo} / {est.subseccion}</div>
-                        <select
-                          disabled={guardando}
-                          value={subsecciones.some((s) => s.grupo === est.tipo && s.nombre === est.subseccion) ? est.subseccion : ''}
-                          onChange={(e) => { if (e.target.value) moverEstampa(est.id, est.tipo, e.target.value); }}
-                          style={{ ...inputDark, width: 165, padding: '6px 8px', fontSize: 12 }}
-                        >
-                          {!subsecciones.some((s) => s.grupo === est.tipo && s.nombre === est.subseccion) && (
-                            <option value="">{est.subseccion} (sin carpeta)</option>
-                          )}
-                          {subsecciones.filter((s) => s.grupo === est.tipo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
-                        </select>
-                        <button type="button" disabled={guardando} onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
-                        <button type="button" disabled={guardando} onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
-                      </div>
-                    ))}
+                    {estampas.map((est) => {
+                      const subsDeEst = subsecciones.filter((s) => s.grupo === est.tipo);
+                      return (
+                        <div key={est.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#1e293b', padding: 10, borderRadius: 10 }}>
+                          <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
+                          {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
+                          <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {etiquetasGrupos[est.tipo]} / {est.subseccion}</div>
+                          <select
+                            disabled={guardando}
+                            value={est.tipo}
+                            onChange={(e) => {
+                              const nextGrupo = e.target.value as GrupoEstampa;
+                              const nextSubs = subsecciones.filter((s) => s.grupo === nextGrupo);
+                              const nextSub = nextSubs.some((s) => s.nombre === est.subseccion) ? est.subseccion : (nextSubs[0]?.nombre || 'Variado');
+                              moverEstampa(est.id, nextGrupo, nextSub);
+                            }}
+                            style={{ ...inputDark, width: 145, padding: '6px 8px', fontSize: 12 }}
+                          >
+                            <option value="Semitono">{etiquetasGrupos.Semitono}</option>
+                            <option value="Entera">{etiquetasGrupos.Entera}</option>
+                          </select>
+                          <select
+                            disabled={guardando}
+                            value={subsDeEst.some((s) => s.nombre === est.subseccion) ? est.subseccion : ''}
+                            onChange={(e) => { if (e.target.value) moverEstampa(est.id, est.tipo, e.target.value); }}
+                            style={{ ...inputDark, width: 165, padding: '6px 8px', fontSize: 12 }}
+                          >
+                            {!subsDeEst.some((s) => s.nombre === est.subseccion) && (
+                              <option value="">{est.subseccion} (sin carpeta)</option>
+                            )}
+                            {subsDeEst.map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
+                          </select>
+                          <button type="button" disabled={guardando} onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
+                          <button type="button" disabled={guardando} onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1143,7 +1244,7 @@ export default function App() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 22, alignItems: 'start' }}>
             <div>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                {(['Semitono', 'Entera'] as const).map((g) => <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}>{g}</button>)}
+                {(['Semitono', 'Entera'] as const).map((g) => <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #002b8e', background: grupoFiltro === g ? '#002b8e' : '#fff', color: grupoFiltro === g ? '#fff' : '#002b8e', fontWeight: 900, cursor: 'pointer' }}>{etiquetasGrupos[g]}</button>)}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
                 {['Todas', ...subseccionesDelGrupo.map((s) => s.nombre)].map((sub) => <button key={sub} type="button" onClick={() => setSubseccionFiltro(sub)} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: subseccionFiltro === sub ? '#0f172a' : '#fff', color: subseccionFiltro === sub ? '#fff' : '#0f172a', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>{sub}</button>)}
