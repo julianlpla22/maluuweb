@@ -2402,36 +2402,55 @@ export default function App() {
               <span style={{ fontSize: 12, fontWeight: 800 }}>Zoom {Math.round(zoomProducto * 100)}%</span>
               <button type="button" onClick={() => setZoomProducto((z) => Math.min(3, Number((z + 0.35).toFixed(2))))} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
               <button type="button" onClick={() => { setZoomProducto(1); setPanProducto({ x: 0, y: 0 }); }} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Restablecer</button>
-              <span style={{ fontSize: 11, color: '#64748b' }}>Arrastrá la imagen para moverte</span>
+              <span style={{ fontSize: 11, color: '#64748b' }}>Clic para zoom · Usá las barras para recorrer toda la remera</span>
             </div>
 
             <div
               onWheel={(e) => {
+                if (!e.ctrlKey && !e.shiftKey) return;
                 e.preventDefault();
                 setZoomProducto((z) => Math.max(1, Math.min(3, Number((z + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2)))));
               }}
-              onPointerDown={(e) => {
-                if (zoomProducto <= 1) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                panDragRef.current = { startX: e.clientX, startY: e.clientY, origX: panProducto.x, origY: panProducto.y };
+              style={{
+                height: 390,
+                background: '#f1f5f9',
+                borderRadius: 14,
+                overflow: 'auto',
+                scrollbarGutter: 'stable',
+                padding: 12,
+                position: 'relative',
               }}
-              style={{ height: 390, background: '#f1f5f9', borderRadius: 14, overflow: 'hidden', display: 'grid', placeItems: 'center', cursor: zoomProducto > 1 ? 'grab' : 'zoom-in' }}
             >
               {productoModal.imagen_url ? (
-                <img
-                  src={productoModal.imagen_url}
-                  alt={productoModal.nombre}
-                  draggable={false}
+                <div
                   style={{
-                    maxWidth: '100%',
-                    maxHeight: '100%',
-                    objectFit: 'contain',
-                    transform: `translate(${panProducto.x}px, ${panProducto.y}px) scale(${zoomProducto})`,
-                    transition: panDragRef.current ? 'none' : 'transform 0.12s ease',
+                    width: zoomProducto > 1 ? `${Math.round(zoomProducto * 100)}%` : '100%',
+                    height: zoomProducto > 1 ? `${Math.round(zoomProducto * 100)}%` : '100%',
+                    minWidth: '100%',
+                    minHeight: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
-                />
+                >
+                  <img
+                    src={productoModal.imagen_url}
+                    alt={productoModal.nombre}
+                    draggable={false}
+                    onClick={() => setZoomProducto((z) => (z > 1 ? 1 : 2))}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'contain',
+                      display: 'block',
+                      cursor: zoomProducto > 1 ? 'zoom-out' : 'zoom-in',
+                    }}
+                  />
+                </div>
               ) : (
-                <span style={{ color: '#64748b', fontWeight: 700 }}>{productoModal.categoria}</span>
+                <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#64748b', fontWeight: 700 }}>
+                  {productoModal.categoria}
+                </div>
               )}
             </div>
 
