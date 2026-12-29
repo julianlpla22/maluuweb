@@ -79,6 +79,13 @@ interface RedPortada {
   colorHex: string;
 }
 
+interface PasoDino {
+  speaker: 'grande' | 'chico';
+  texto: string;
+  voz: 'hombre' | 'chica';
+  audioSrc?: string;
+}
+
 interface ConfigPortada {
   titulo: string;
   subtitulo: string;
@@ -89,6 +96,9 @@ interface ConfigPortada {
   redesY: number;
   redes: RedPortada[];
   etiquetasGrupos?: Record<GrupoEstampa, string>;
+  dinoGrandeSrc?: string;
+  dinoChicoSrc?: string;
+  dialogosDino?: PasoDino[];
 }
 
 const SUPABASE_URL = 'https://ntyzwxqycacpadvhtacl.supabase.co';
@@ -98,6 +108,8 @@ const STORAGE_BUCKET = 'fotos-malu';
 const ADMIN_PASS = 'malu2026';
 
 const LOGO_SRC = '/logo-malu.png';
+const DINO_GRANDE_DEFAULT = '';
+const DINO_CHICO_DEFAULT = '';
 const WHATSAPP_NUMERO = '5492216547982';
 const INSTAGRAM_URL = 'https://www.instagram.com/malu.comics/';
 const FACEBOOK_URL = 'https://www.facebook.com/search/top?q=MA%20LU';
@@ -108,6 +120,33 @@ const ETIQUETAS_GRUPOS_DEFAULT: Record<GrupoEstampa, string> = {
   Semitono: 'Semitono',
   Entera: 'Entera',
 };
+
+const PASOS_DINO_DEFAULT: PasoDino[] = [
+  {
+    speaker: 'grande',
+    texto: '¿Viste cómo funciona Malu?',
+    voz: 'hombre',
+    audioSrc: '',
+  },
+  {
+    speaker: 'chico',
+    texto: 'No, ¿cómo?',
+    voz: 'chica',
+    audioSrc: '',
+  },
+  {
+    speaker: 'grande',
+    texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.',
+    voz: 'hombre',
+    audioSrc: '',
+  },
+  {
+    speaker: 'chico',
+    texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.',
+    voz: 'chica',
+    audioSrc: '',
+  },
+];
 
 const PORTADA_DEFAULT: ConfigPortada = {
   titulo: 'Indumentaria personalizada',
@@ -123,7 +162,30 @@ const PORTADA_DEFAULT: ConfigPortada = {
     { id: 'fb', label: 'MA LU', url: FACEBOOK_URL, icono: '📘', colorHex: '#1877f2' },
   ],
   etiquetasGrupos: ETIQUETAS_GRUPOS_DEFAULT,
+  dinoGrandeSrc: DINO_GRANDE_DEFAULT,
+  dinoChicoSrc: DINO_CHICO_DEFAULT,
+  dialogosDino: PASOS_DINO_DEFAULT,
 };
+
+const normalizarDialogosDino = (raw: unknown): PasoDino[] => {
+  if (!Array.isArray(raw) || raw.length === 0) return PASOS_DINO_DEFAULT;
+  return PASOS_DINO_DEFAULT.map((def, idx) => {
+    const item = raw[idx] || {};
+    return {
+      speaker: item.speaker === 'chico' ? 'chico' : item.speaker === 'grande' ? 'grande' : def.speaker,
+      texto: typeof item.texto === 'string' && item.texto.trim() ? item.texto : def.texto,
+      voz: item.voz === 'chica' ? 'chica' : item.voz === 'hombre' ? 'hombre' : def.voz,
+      audioSrc: typeof item.audioSrc === 'string' ? item.audioSrc : '',
+    };
+  });
+};
+
+const normalizarPortada = (raw: any): ConfigPortada => ({
+  ...PORTADA_DEFAULT,
+  ...(raw || {}),
+  etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(raw?.etiquetasGrupos || {}) },
+  dialogosDino: normalizarDialogosDino(raw?.dialogosDino),
+});
 
 const CATEGORIAS: Categoria[] = ['Todos', 'Bebés', 'Niños', 'Damas', 'Adultos'];
 const CATEGORIAS_PROD: Exclude<Categoria, 'Todos'>[] = ['Bebés', 'Niños', 'Damas', 'Adultos'];
@@ -279,7 +341,40 @@ function Estrellas({ valor, onChange }: { valor: number; onChange?: (n: number) 
   );
 }
 
-function DinoSvg({ size = 84, flip = false, color = '#4ade80', belly = '#fef08a', accent = '#15803d' }: { size?: number; flip?: boolean; color?: string; belly?: string; accent?: string }) {
+function DinoPersonaje({
+  src,
+  size = 84,
+  flip = false,
+  color = '#4ade80',
+  belly = '#fef08a',
+  accent = '#15803d',
+  alt,
+}: {
+  src?: string;
+  size?: number;
+  flip?: boolean;
+  color?: string;
+  belly?: string;
+  accent?: string;
+  alt: string;
+}) {
+  if (src && esUrlImagen(src)) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        style={{
+          width: size,
+          height: size,
+          objectFit: 'contain',
+          display: 'block',
+          transform: flip ? 'scaleX(-1)' : undefined,
+          filter: 'drop-shadow(0 8px 14px rgba(2,6,23,0.35))',
+        }}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 120 110"
@@ -306,94 +401,147 @@ function DinoSvg({ size = 84, flip = false, color = '#4ade80', belly = '#fef08a'
   );
 }
 
-const PASOS_DINO = [
-  {
-    speaker: 'grande' as const,
-    texto: '¿Viste cómo funciona Malu?',
-    voz: 'hombre' as const,
-  },
-  {
-    speaker: 'chico' as const,
-    texto: 'No, ¿cómo?',
-    voz: 'chica' as const,
-  },
-  {
-    speaker: 'grande' as const,
-    texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.',
-    voz: 'hombre' as const,
-  },
-  {
-    speaker: 'chico' as const,
-    texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.',
-    voz: 'chica' as const,
-  },
-];
-
 function DinoDialogoBanner({
+  pasos,
   onIrEstampas,
   audioActivo,
+  modoVoz,
+  onChangeModoVoz,
   onToggleAudio,
+  dinoGrandeSrc,
+  dinoChicoSrc,
 }: {
+  pasos: PasoDino[];
   onIrEstampas: () => void;
   audioActivo: boolean;
+  modoVoz: 'auto' | 'solo-musica';
+  onChangeModoVoz: (m: 'auto' | 'solo-musica') => void;
   onToggleAudio: () => void;
+  dinoGrandeSrc?: string;
+  dinoChicoSrc?: string;
 }) {
   const [pasoIdx, setPasoIdx] = useState(0);
   const [hablando, setHablando] = useState(false);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const avanceTimerRef = useRef<number | null>(null);
+  const sessionRef = useRef(0);
 
-  const hablarPaso = (idx: number) => {
-    if (!audioActivo || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const paso = PASOS_DINO[idx];
-    window.speechSynthesis.cancel();
-
-    const voices = window.speechSynthesis.getVoices();
-    const esVoices = voices.filter((v) => /es(-|_|$)/i.test(v.lang));
-    const pool = esVoices.length > 0 ? esVoices : voices;
-
-    const vozHombre =
-      pool.find((v) => /jorge|diego|carlos|mateo|raul|enrique|male|man|masculine/i.test(v.name)) ||
-      pool[0];
-    const vozChica =
-      pool.find((v) => /lucia|sofia|camila|valentina|paulina|helena|sabina|mia|female|woman|girl/i.test(v.name)) ||
-      pool[Math.min(1, Math.max(0, pool.length - 1))];
-
-    const utter = new SpeechSynthesisUtterance(paso.texto);
-    utter.lang = 'es-AR';
-    if (paso.voz === 'hombre') {
-      if (vozHombre) utter.voice = vozHombre;
-      utter.pitch = 0.82;
-      utter.rate = 0.98;
-    } else {
-      if (vozChica) utter.voice = vozChica;
-      utter.pitch = 1.32;
-      utter.rate = 1.06;
+  const limpiarTimers = () => {
+    if (avanceTimerRef.current) {
+      window.clearTimeout(avanceTimerRef.current);
+      avanceTimerRef.current = null;
     }
-    utter.volume = 0.95;
-    utter.onstart = () => setHablando(true);
-    utter.onend = () => setHablando(false);
-    utter.onerror = () => setHablando(false);
-    window.speechSynthesis.speak(utter);
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  const reproducirPaso = (idx: number, sessionId: number) => {
+    limpiarTimers();
+    const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
+    const paso = lista[idx % lista.length];
+
+    const programarSiguiente = (ms: number) => {
+      avanceTimerRef.current = window.setTimeout(() => {
+        if (sessionRef.current !== sessionId) return;
+        setPasoIdx((prev) => (prev + 1) % lista.length);
+      }, ms);
+    };
+
+    if (!audioActivo || modoVoz === 'solo-musica') {
+      setHablando(false);
+      programarSiguiente(3800);
+      return;
+    }
+
+    if (paso.audioSrc?.trim()) {
+      const el = new Audio(paso.audioSrc.trim());
+      audioElRef.current = el;
+      setHablando(true);
+      el.onended = () => {
+        if (sessionRef.current !== sessionId) return;
+        setHablando(false);
+        programarSiguiente(700);
+      };
+      el.onerror = () => {
+        if (sessionRef.current !== sessionId) return;
+        setHablando(false);
+        programarSiguiente(3800);
+      };
+      el.play().catch(() => {
+        if (sessionRef.current !== sessionId) return;
+        setHablando(false);
+        programarSiguiente(3800);
+      });
+      return;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const voices = window.speechSynthesis.getVoices();
+      const esVoices = voices.filter((v) => /es(-|_|$)/i.test(v.lang));
+      const pool = esVoices.length > 0 ? esVoices : voices;
+
+      const vozHombre =
+        pool.find((v) => /jorge|diego|carlos|mateo|raul|enrique|male|man|masculine/i.test(v.name)) ||
+        pool[0];
+      const vozChica =
+        pool.find((v) => /lucia|sofia|camila|valentina|paulina|helena|sabina|mia|female|woman|girl/i.test(v.name)) ||
+        pool[Math.min(1, Math.max(0, pool.length - 1))];
+
+      const utter = new SpeechSynthesisUtterance(paso.texto);
+      utter.lang = 'es-AR';
+      if (paso.voz === 'hombre') {
+        if (vozHombre) utter.voice = vozHombre;
+        utter.pitch = 0.92;
+        utter.rate = 0.95;
+      } else {
+        if (vozChica) utter.voice = vozChica;
+        utter.pitch = 1.18;
+        utter.rate = 1.0;
+      }
+      utter.volume = 0.92;
+
+      let terminado = false;
+      const finalizar = (esperaExtra: number) => {
+        if (terminado || sessionRef.current !== sessionId) return;
+        terminado = true;
+        if (avanceTimerRef.current) window.clearTimeout(avanceTimerRef.current);
+        setHablando(false);
+        programarSiguiente(esperaExtra);
+      };
+
+      utter.onstart = () => {
+        if (sessionRef.current === sessionId) setHablando(true);
+      };
+      utter.onend = () => finalizar(750);
+      utter.onerror = () => finalizar(2400);
+
+      const estimadoMs = Math.max(4500, paso.texto.length * 85 + 2200);
+      avanceTimerRef.current = window.setTimeout(() => finalizar(400), estimadoMs);
+
+      window.speechSynthesis.speak(utter);
+      return;
+    }
+
+    programarSiguiente(3800);
   };
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setPasoIdx((prev) => (prev + 1) % PASOS_DINO.length);
-    }, 3800);
-    return () => window.clearInterval(timer);
-  }, []);
+    sessionRef.current += 1;
+    const sid = sessionRef.current;
+    reproducirPaso(pasoIdx, sid);
+    return () => {
+      sessionRef.current += 1;
+      limpiarTimers();
+    };
+  }, [pasoIdx, audioActivo, modoVoz, pasos]);
 
-  useEffect(() => {
-    if (!audioActivo) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      setHablando(false);
-      return;
-    }
-    hablarPaso(pasoIdx);
-  }, [pasoIdx, audioActivo]);
-
-  const actual = PASOS_DINO[pasoIdx];
+  const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
+  const actual = lista[pasoIdx % lista.length];
 
   return (
     <div
@@ -408,16 +556,22 @@ function DinoDialogoBanner({
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
-          {audioActivo ? (hablando ? '🔊 Voces activas + música suave' : '🎵 Música suave activa') : '🔇 Sonido desactivado'}
+          {audioActivo
+            ? modoVoz === 'solo-musica'
+              ? '🎵 Solo música suave (sin voz robótica)'
+              : hablando
+                ? '🔊 Hablando (espera a terminar la frase)...'
+                : '🎵 Música suave activa'
+            : '🔇 Sonido desactivado'}
         </span>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {audioActivo && (
             <button
               type="button"
-              onClick={() => hablarPaso(pasoIdx)}
+              onClick={() => onChangeModoVoz(modoVoz === 'auto' ? 'solo-musica' : 'auto')}
               style={{ padding: '5px 11px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
             >
-              ▶ Repetir voz
+              {modoVoz === 'auto' ? '🎵 Solo música' : '🗣️ Activar voz'}
             </button>
           )}
           <button
@@ -448,8 +602,8 @@ function DinoDialogoBanner({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', animation: 'dinoFloat 2.8s ease-in-out infinite' }}>
-          <DinoSvg size={102} color="#4ade80" belly="#fef08a" accent="#14532d" />
-          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.6, color: '#bbf7d0', marginTop: -4 }}>DINO (VOZ CHICO)</span>
+          <DinoPersonaje src={dinoGrandeSrc} alt="Dino grande" size={102} color="#4ade80" belly="#fef08a" accent="#14532d" />
+          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.6, color: '#bbf7d0', marginTop: -4 }}>DINO GRANDE</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
@@ -469,10 +623,10 @@ function DinoDialogoBanner({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <span style={{ fontSize: 11, fontWeight: 900, color: actual.speaker === 'grande' ? '#15803d' : '#0369a1' }}>
-                {actual.speaker === 'grande' ? '🦕 Dino grande (voz masculina)' : '🦖 Dino chiquito (voz femenina)'}
+                {actual.speaker === 'grande' ? '🦕 Dino grande' : '🦖 Dino chiquito'}
               </span>
               <div style={{ display: 'flex', gap: 5 }}>
-                {PASOS_DINO.map((_, i) => (
+                {lista.map((_, i) => (
                   <button
                     key={i}
                     type="button"
@@ -516,8 +670,8 @@ function DinoDialogoBanner({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', animation: 'dinoFloatAlt 2.4s ease-in-out infinite' }}>
-          <DinoSvg size={66} flip color="#38bdf8" belly="#e0f2fe" accent="#0369a1" />
-          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.4, color: '#bae6fd', marginTop: -2 }}>MINI (VOZ CHICA)</span>
+          <DinoPersonaje src={dinoChicoSrc} alt="Dino chiquito" size={66} flip color="#38bdf8" belly="#e0f2fe" accent="#0369a1" />
+          <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.4, color: '#bae6fd', marginTop: -2 }}>MINI DINO</span>
         </div>
       </div>
     </div>
@@ -529,6 +683,7 @@ export default function App() {
   const [categoriaActiva, setCategoriaActiva] = useState<Categoria>('Todos');
 
   const [audioActivo, setAudioActivo] = useState(false);
+  const [modoVoz, setModoVoz] = useState<'auto' | 'solo-musica'>('solo-musica');
   const audioCtxRef = useRef<AudioContext | null>(null);
   const musicTimerRef = useRef<number | null>(null);
 
@@ -542,12 +697,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem(PORTADA_LOCAL_KEY);
       if (!saved) return PORTADA_DEFAULT;
-      const parsed = JSON.parse(saved);
-      return {
-        ...PORTADA_DEFAULT,
-        ...parsed,
-        etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(parsed?.etiquetasGrupos || {}) },
-      };
+      return normalizarPortada(JSON.parse(saved));
     } catch { return PORTADA_DEFAULT; }
   });
   const [videoPortadaUrl, setVideoPortadaUrl] = useState('');
@@ -707,6 +857,11 @@ export default function App() {
     [portada.etiquetasGrupos]
   );
 
+  const dialogosDino = useMemo(
+    () => normalizarDialogosDino(portada.dialogosDino),
+    [portada.dialogosDino]
+  );
+
   const cargarTodo = async () => {
     setCargando(true);
     try {
@@ -740,14 +895,7 @@ export default function App() {
             setFotosEstilos(cfgs[0].fotos_estilos_json);
           }
           if (cfgs[0].portada_json && typeof cfgs[0].portada_json === 'object') {
-            const merged: ConfigPortada = {
-              ...PORTADA_DEFAULT,
-              ...cfgs[0].portada_json,
-              etiquetasGrupos: {
-                ...ETIQUETAS_GRUPOS_DEFAULT,
-                ...(cfgs[0].portada_json?.etiquetasGrupos || {}),
-              },
-            };
+            const merged = normalizarPortada(cfgs[0].portada_json);
             setPortada(merged);
             localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(merged));
           }
@@ -883,7 +1031,7 @@ export default function App() {
 
   const guardarPortadaCompleta = async (e?: React.FormEvent, portadaOverride?: ConfigPortada) => {
     e?.preventDefault();
-    const portadaGuardar = portadaOverride || portada;
+    const portadaGuardar = normalizarPortada(portadaOverride || portada);
     setGuardando(true);
     try {
       localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portadaGuardar));
@@ -1268,6 +1416,26 @@ export default function App() {
                       <h2 style={{ margin: 0, fontSize: 17 }}>Textos y posición de la portada</h2>
                       <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título principal" style={inputDark} />
                       <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo / dirección" style={inputDark} />
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                        <label style={{ fontSize: 12 }}>
+                          Imagen Dino grande (URL o subí abajo)
+                          <input value={portada.dinoGrandeSrc || ''} onChange={(e) => setPortada({ ...portada, dinoGrandeSrc: e.target.value })} placeholder="/dino-grande.png o URL" style={inputDark} />
+                        </label>
+                        <label style={{ fontSize: 12 }}>
+                          Imagen Dino chiquito (URL o subí abajo)
+                          <input value={portada.dinoChicoSrc || ''} onChange={(e) => setPortada({ ...portada, dinoChicoSrc: e.target.value })} placeholder="/dino-chico.png o URL" style={inputDark} />
+                        </label>
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <label style={{ padding: '7px 12px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                          Subir Dino grande
+                          <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-grande'); if (url) setPortada({ ...portada, dinoGrandeSrc: url }); } }} />
+                        </label>
+                        <label style={{ padding: '7px 12px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                          Subir Dino chiquito
+                          <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-chico'); if (url) setPortada({ ...portada, dinoChicoSrc: url }); } }} />
+                        </label>
+                      </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                         <span style={{ fontSize: 12, fontWeight: 700 }}>Alineación:</span>
                         {(['left', 'center', 'right'] as const).map((al) => (
@@ -1282,6 +1450,67 @@ export default function App() {
                         <label>Redes X ({portada.redesX}px)<input type="range" min={-240} max={240} value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                         <label>Redes Y ({portada.redesY}px)<input type="range" min={-90} max={90} value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                       </div>
+                    </div>
+
+                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <h2 style={{ margin: 0, fontSize: 17 }}>Diálogos de los dinosaurios (portada)</h2>
+                        <button
+                          type="button"
+                          onClick={() => setPortada({ ...portada, dialogosDino: PASOS_DINO_DEFAULT })}
+                          style={{ ...btnSecundario, padding: '6px 12px', fontSize: 12 }}
+                        >
+                          Restaurar diálogos por defecto
+                        </button>
+                      </div>
+                      {dialogosDino.map((paso, idx) => (
+                        <div key={idx} style={{ display: 'grid', gridTemplateColumns: '130px 115px 1fr 180px', gap: 8, alignItems: 'center', background: '#0f172a', padding: 10, borderRadius: 10 }}>
+                          <select
+                            value={paso.speaker}
+                            onChange={(e) => {
+                              const next = [...dialogosDino];
+                              next[idx] = { ...paso, speaker: e.target.value as 'grande' | 'chico' };
+                              setPortada({ ...portada, dialogosDino: next });
+                            }}
+                            style={inputDark}
+                          >
+                            <option value="grande">🦕 Dino grande</option>
+                            <option value="chico">🦖 Dino chiquito</option>
+                          </select>
+                          <select
+                            value={paso.voz}
+                            onChange={(e) => {
+                              const next = [...dialogosDino];
+                              next[idx] = { ...paso, voz: e.target.value as 'hombre' | 'chica' };
+                              setPortada({ ...portada, dialogosDino: next });
+                            }}
+                            style={inputDark}
+                          >
+                            <option value="hombre">Voz hombre</option>
+                            <option value="chica">Voz chica</option>
+                          </select>
+                          <input
+                            value={paso.texto}
+                            onChange={(e) => {
+                              const next = [...dialogosDino];
+                              next[idx] = { ...paso, texto: e.target.value };
+                              setPortada({ ...portada, dialogosDino: next });
+                            }}
+                            placeholder={`Turno ${idx + 1}`}
+                            style={inputDark}
+                          />
+                          <input
+                            value={paso.audioSrc || ''}
+                            onChange={(e) => {
+                              const next = [...dialogosDino];
+                              next[idx] = { ...paso, audioSrc: e.target.value };
+                              setPortada({ ...portada, dialogosDino: next });
+                            }}
+                            placeholder="Audio MP3 (opcional)"
+                            style={inputDark}
+                          />
+                        </div>
+                      ))}
                     </div>
 
                     <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
@@ -1599,8 +1828,13 @@ export default function App() {
           </div>
 
           <DinoDialogoBanner
+            pasos={dialogosDino}
             audioActivo={audioActivo}
+            modoVoz={modoVoz}
+            onChangeModoVoz={setModoVoz}
             onToggleAudio={() => setAudioActivo((v) => !v)}
+            dinoGrandeSrc={portada.dinoGrandeSrc}
+            dinoChicoSrc={portada.dinoChicoSrc}
             onIrEstampas={() => { setSeccion('Estampas'); window.scrollTo({ top: 380, behavior: 'smooth' }); }}
           />
         </div>
