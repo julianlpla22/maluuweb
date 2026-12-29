@@ -781,7 +781,7 @@ export default function App() {
 
   const [productoModal, setProductoModal] = useState<Producto | null>(null);
   const [zoomProducto, setZoomProducto] = useState(1);
-  const [panProducto, setPanProducto] = useState({ x: 0, y: 0 });
+  const [, setPanProducto] = useState({ x: 0, y: 0 });
   const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [descExpandidaIds, setDescExpandidaIds] = useState<Record<string, boolean>>({});
 
