@@ -53,7 +53,6 @@ interface VisorRemeraProps {
   variantes: VarianteRemeraVisor[];
   colores: ColorRemeraVisor[];
   fotosEstilos: Record<string, FotosPorVista>;
-  precioPorCm2: number;
   guiaTallesUrl: string;
   whatsappNumero: string;
   mailWebhookUrl: string;
@@ -63,9 +62,6 @@ interface VisorRemeraProps {
   onPedidoGuardado?: () => Promise<void> | void;
   agregarEstampaTrigger?: TriggerEstampaCatalogo | null;
 }
-
-const formatoARS = (n: number) =>
-  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 
 const limpiarClave = (txt: string) =>
   txt
@@ -180,7 +176,6 @@ export default function VisorRemera({
   variantes,
   colores,
   fotosEstilos,
-  precioPorCm2,
   guiaTallesUrl,
   whatsappNumero,
   mailWebhookUrl,
@@ -371,7 +366,6 @@ export default function VisorRemera({
     return sum;
   }, [capasPorVista]);
 
-  const precioTotal = (Number(varianteActual?.precio_remera) || 0) + Math.round((areaTotalCm2 * precioPorCm2) / 500) * 500;
   const fotoEstiloVistaActual = fotosEstilos[varianteActual?.estilo || '']?.[vistaActiva] || '';
 
   const subirStorage = async (blob: Blob, prefijo: string): Promise<string | null> => {
@@ -468,7 +462,7 @@ export default function VisorRemera({
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 26px system-ui, sans-serif';
     ctx.fillText(
-      `MA LU · ${varianteActual?.estilo || ''} ${varianteActual?.talle || ''} (${torsoAnchoCm}×${torsoLargoCm}cm) · ${colorActual?.nombre || ''} · ${formatoARS(precioTotal)}`,
+      `MA LU · ${varianteActual?.estilo || ''} ${varianteActual?.talle || ''} (${torsoAnchoCm}×${torsoLargoCm}cm) · ${colorActual?.nombre || ''} · A cotizar`,
       24,
       44
     );
@@ -516,12 +510,12 @@ export default function VisorRemera({
     }).join('\n');
 
     return [
-      'Hola MA LU! Pedido confirmado:',
+      'Hola MA LU! Pedido personalizado (a cotizar):',
       `• Estilo / Talle: ${varianteActual?.estilo} ${varianteActual?.talle} (${torsoAnchoCm}×${torsoLargoCm} cm)`,
       `• Color: ${colorActual?.nombre}`,
       `• Capas: ${totalCapas}`,
       vistasTxt,
-      `• Total: ${formatoARS(precioTotal)}`,
+      '• Precio: A consultar / cotizar',
       collageUrl ? `• Collage: ${collageUrl}` : '',
       originales.length ? `• Originales:\n${originales.map((l) => `  - ${l}`).join('\n')}` : '',
       clienteContacto.trim() ? `• Contacto: ${clienteContacto.trim()}` : '',
@@ -555,16 +549,16 @@ export default function VisorRemera({
       setLinksOriginalesPedido(originales);
 
       const payload = {
-        estampa_titulo: totalCapas > 0 ? `Remera completa (${totalCapas} capas)` : 'Remera sin estampa',
+        estampa_titulo: totalCapas > 0 ? `Remera personalizada (${totalCapas} capas)` : 'Remera personalizada',
         grupo: 'Multivista',
         subseccion: vistaActiva,
         color_remera: colorActual?.nombre || 'Negro',
         talle: `${varianteActual?.estilo} ${varianteActual?.talle} (${torsoAnchoCm}×${torsoLargoCm} cm)`,
-        medida_label: `${areaTotalCm2.toFixed(0)} cm²`,
+        medida_label: 'A cotizar',
         encuadre_json: { capasPorVista, collage_url: collageUrl, originales },
-        precio_total: precioTotal,
+        precio_total: 0,
         cliente_contacto: clienteContacto.trim(),
-        nota: [notaPedido.trim(), collageUrl ? `Collage: ${collageUrl}` : '', ...originales].filter(Boolean).join(' | '),
+        nota: ['A cotizar', notaPedido.trim(), collageUrl ? `Collage: ${collageUrl}` : '', ...originales].filter(Boolean).join(' | '),
       };
       await fetch(`${supabaseUrl}/rest/v1/pedidos`, {
         method: 'POST',
@@ -591,7 +585,7 @@ export default function VisorRemera({
       } else {
         window.location.assign(urlWa);
       }
-      setEstadoPedido('Pedido guardado. Si WhatsApp no abrió sola, usá el enlace directo de abajo.');
+      setEstadoPedido('Pedido enviado para cotizar. Si WhatsApp no abrió sola, usá el enlace de abajo.');
     } finally {
       setEnviandoWa(false);
     }
@@ -772,8 +766,8 @@ export default function VisorRemera({
       <input value={notaPedido} onChange={(e) => setNotaPedido(e.target.value)} placeholder="Aclaraciones (opcional)" style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1' }} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
-        <span style={{ fontWeight: 700, color: '#475569' }}>Total ({varianteActual?.estilo} {varianteActual?.talle})</span>
-        <span style={{ fontSize: 23, fontWeight: 900, color: colorAcento }}>{formatoARS(precioTotal)}</span>
+        <span style={{ fontWeight: 700, color: '#475569' }}>Precio ({varianteActual?.estilo} {varianteActual?.talle})</span>
+        <span style={{ fontSize: 17, fontWeight: 900, color: colorAcento }}>A cotizar al enviar</span>
       </div>
       {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: colorAcento }}>{estadoPedido}</div>}
 
@@ -799,7 +793,7 @@ export default function VisorRemera({
       </button>
 
       <button type="button" disabled={enviandoWa} onClick={confirmarYEnviarWhatsApp} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
-        {enviandoWa ? 'Subiendo imágenes y preparando WhatsApp...' : 'Confirmar por WhatsApp (con links para imprimir)'}
+        {enviandoWa ? 'Subiendo imágenes y preparando WhatsApp...' : 'Confirmar por WhatsApp (a cotizar)'}
       </button>
 
       {waUrlLista && (
