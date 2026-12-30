@@ -133,8 +133,8 @@ const ETIQUETAS_GRUPOS_DEFAULT: Record<GrupoEstampa, string> = {
 const PASOS_DINO_DEFAULT: PasoDino[] = [
   { speaker: 'grande', texto: '¿Viste cómo funciona Malu?', voz: 'hombre', audioSrc: '' },
   { speaker: 'chico', texto: 'No, ¿cómo?', voz: 'chica', audioSrc: '' },
-  { speaker: 'grande', texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.', voz: 'hombre', audioSrc: '' },
-  { speaker: 'chico', texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.', voz: 'chica', audioSrc: '' },
+  { speaker: 'grande', texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera personalizada.', voz: 'hombre', audioSrc: '' },
+  { speaker: 'chico', texto: '¡Ah, está buenísimo! Mandás el pedido y te lo cotizan.', voz: 'chica', audioSrc: '' },
 ];
 
 const PORTADA_DEFAULT: ConfigPortada = {
@@ -213,6 +213,8 @@ const normalizarPortada = (raw: any): ConfigPortada => ({
   redesGap: typeof raw?.redesGap === 'number' ? raw.redesGap : 10,
   redes: normalizarRedes(raw?.redes),
   etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(raw?.etiquetasGrupos || {}) },
+  dinoGrandeSrc: typeof raw?.dinoGrandeSrc === 'string' ? raw.dinoGrandeSrc : '',
+  dinoChicoSrc: typeof raw?.dinoChicoSrc === 'string' ? raw.dinoChicoSrc : '',
   dialogosDino: normalizarDialogosDino(raw?.dialogosDino),
 });
 
@@ -255,12 +257,12 @@ const COLORES_DEFAULT: ColorRemeraVisor[] = [
 ];
 
 const VARIANTES_DEFAULT: VarianteRemeraVisor[] = [
-  { id: 'clas-s', estilo: 'Clásica', talle: 'S', silueta: 'clasico', ancho_cm: 50, largo_cm: 70, precio_remera: 14000 },
-  { id: 'clas-m', estilo: 'Clásica', talle: 'M', silueta: 'clasico', ancho_cm: 53, largo_cm: 72, precio_remera: 14000 },
-  { id: 'clas-l', estilo: 'Clásica', talle: 'L', silueta: 'clasico', ancho_cm: 56, largo_cm: 74, precio_remera: 14500 },
-  { id: 'over-l', estilo: 'Oversize', talle: 'L', silueta: 'oversize', ancho_cm: 59, largo_cm: 69, precio_remera: 17000 },
-  { id: 'baby-u', estilo: 'Baby tee', talle: 'Único', silueta: 'baby', ancho_cm: 42, largo_cm: 50, precio_remera: 13500 },
-  { id: 'nino-8', estilo: 'Niño', talle: '8', silueta: 'nino', ancho_cm: 40, largo_cm: 54, precio_remera: 12000 },
+  { id: 'clas-s', estilo: 'Clásica', talle: 'S', silueta: 'clasico', ancho_cm: 50, largo_cm: 70, precio_remera: 0 },
+  { id: 'clas-m', estilo: 'Clásica', talle: 'M', silueta: 'clasico', ancho_cm: 53, largo_cm: 72, precio_remera: 0 },
+  { id: 'clas-l', estilo: 'Clásica', talle: 'L', silueta: 'clasico', ancho_cm: 56, largo_cm: 74, precio_remera: 0 },
+  { id: 'over-l', estilo: 'Oversize', talle: 'L', silueta: 'oversize', ancho_cm: 59, largo_cm: 69, precio_remera: 0 },
+  { id: 'baby-u', estilo: 'Baby tee', talle: 'Único', silueta: 'baby', ancho_cm: 42, largo_cm: 50, precio_remera: 0 },
+  { id: 'nino-8', estilo: 'Niño', talle: '8', silueta: 'nino', ancho_cm: 40, largo_cm: 54, precio_remera: 0 },
 ];
 
 const SUBSECCIONES_DEFAULT: SubseccionEstampa[] = [
@@ -283,7 +285,6 @@ const RESENAS_LOCAL_KEY = 'malu_resenas_v1';
 const PORTADA_LOCAL_KEY = 'malu_portada_v1';
 const waLink = (texto: string) => `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`;
 const restHeaders = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' };
-const formatoARS = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
 const limpiarClave = (txt: string) => txt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').toLowerCase();
 const esUrlImagen = (v: string) => /^https?:\/\//i.test(v) || v.startsWith('/') || v.startsWith('data:image') || v.startsWith('blob:');
 
@@ -305,16 +306,121 @@ function Estrellas({ valor, onChange }: { valor: number; onChange?: (n: number) 
   );
 }
 
-function DinoDialogoBanner({ pasos, onIrEstampas, audioActivo, modoVoz, onChangeModoVoz, onToggleAudio }: { pasos: PasoDino[]; onIrEstampas: () => void; audioActivo: boolean; modoVoz: 'auto' | 'solo-musica'; onChangeModoVoz: (m: 'auto' | 'solo-musica') => void; onToggleAudio: () => void }) {
+function DinoFigura({ src, flip, alt }: { src?: string; flip?: boolean; alt: string }) {
+  if (src && esUrlImagen(src)) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        style={{
+          width: 78,
+          height: 78,
+          objectFit: 'contain',
+          transform: flip ? 'scaleX(-1)' : undefined,
+          flexShrink: 0,
+        }}
+      />
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 96 96"
+      width={74}
+      height={74}
+      aria-label={alt}
+      style={{ transform: flip ? 'scaleX(-1)' : undefined, flexShrink: 0 }}
+    >
+      <path
+        d="M18 68 L28 52 L34 26 Q38 14 54 14 Q68 14 70 26 L56 32 L56 46 L76 48 L76 58 L62 60 L62 78 L50 78 L50 64 L38 64 L36 78 L24 78 Z"
+        fill={flip ? '#f97316' : '#22c55e'}
+        stroke="#0f172a"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <circle cx="58" cy="22" r="3" fill="#0f172a" />
+    </svg>
+  );
+}
+
+function DinoDialogoBanner({
+  pasos,
+  dinoGrandeSrc,
+  dinoChicoSrc,
+  onIrEstampas,
+  audioActivo,
+  modoVoz,
+  onChangeModoVoz,
+  onToggleAudio,
+}: {
+  pasos: PasoDino[];
+  dinoGrandeSrc?: string;
+  dinoChicoSrc?: string;
+  onIrEstampas: () => void;
+  audioActivo: boolean;
+  modoVoz: 'auto' | 'solo-musica';
+  onChangeModoVoz: (m: 'auto' | 'solo-musica') => void;
+  onToggleAudio: () => void;
+}) {
   const [pasoIdx, setPasoIdx] = useState(0);
   const timerRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const musicaIntervalRef = useRef<number | null>(null);
+
   useEffect(() => {
     const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
     timerRef.current = window.setTimeout(() => setPasoIdx((prev) => (prev + 1) % lista.length), 4200);
     return () => { if (timerRef.current) window.clearTimeout(timerRef.current); };
   }, [pasoIdx, pasos]);
+
+  useEffect(() => {
+    const detenerMusica = () => {
+      if (musicaIntervalRef.current) {
+        window.clearInterval(musicaIntervalRef.current);
+        musicaIntervalRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+
+    if (!audioActivo) {
+      detenerMusica();
+      return;
+    }
+
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    const ctx = new AudioContextClass();
+    audioCtxRef.current = ctx;
+    const notas = [261.63, 329.63, 392.0, 523.25];
+    let step = 0;
+
+    const tocarNota = () => {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = notas[step % notas.length];
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.025, ctx.currentTime + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.9);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.95);
+      step++;
+    };
+
+    tocarNota();
+    musicaIntervalRef.current = window.setInterval(tocarNota, 1100);
+    return detenerMusica;
+  }, [audioActivo]);
+
   const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
   const actual = lista[pasoIdx % lista.length];
+
   return (
     <div style={{ marginTop: 22, background: 'rgba(15,23,42,0.36)', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 20, padding: '16px 18px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -324,9 +430,13 @@ function DinoDialogoBanner({ pasos, onIrEstampas, audioActivo, modoVoz, onChange
           <button type="button" onClick={onToggleAudio} style={{ padding: '5px 12px', borderRadius: 999, border: 'none', background: audioActivo ? '#22c55e' : 'rgba(255,255,255,0.18)', color: audioActivo ? '#052e16' : '#fff', fontSize: 11, fontWeight: 900, cursor: 'pointer' }}>{audioActivo ? '🔊 Silenciar' : '🔇 Activar audio'}</button>
         </div>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-        <div style={{ background: '#fff', color: '#0f172a', borderRadius: 18, padding: '13px 18px', maxWidth: 560, width: '100%', fontWeight: 800 }}>{actual.texto}</div>
-        <button type="button" onClick={onIrEstampas} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #fde047', background: '#fde047', color: '#001f6b', fontWeight: 900, fontSize: 13, cursor: 'pointer' }}>Probar Armá tu remera →</button>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <DinoFigura src={dinoGrandeSrc} alt="Dinosaurio izquierdo" />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, flex: 1 }}>
+          <div style={{ background: '#fff', color: '#0f172a', borderRadius: 18, padding: '13px 18px', maxWidth: 560, width: '100%', fontWeight: 800, textAlign: 'center' }}>{actual.texto}</div>
+          <button type="button" onClick={onIrEstampas} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #fde047', background: '#fde047', color: '#001f6b', fontWeight: 900, fontSize: 13, cursor: 'pointer' }}>Probar Armá tu remera →</button>
+        </div>
+        <DinoFigura src={dinoChicoSrc} flip alt="Dinosaurio derecho" />
       </div>
     </div>
   );
@@ -352,7 +462,6 @@ export default function App() {
   const [videoPortadaUrl, setVideoPortadaUrl] = useState('');
   const [guiaTallesUrl, setGuiaTallesUrl] = useState('');
   const [mailWebhookUrl, setMailWebhookUrl] = useState('');
-  const [precioPorCm2, setPrecioPorCm2] = useState(6);
   const [pedidos, setPedidos] = useState<PedidoGuardado[]>([]);
   const [resenas, setResenas] = useState<ResenaCliente[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -394,7 +503,7 @@ export default function App() {
   const [varSilueta, setVarSilueta] = useState<SiluetaBase>('oversize');
   const [varAncho, setVarAncho] = useState('62');
   const [varLargo, setVarLargo] = useState('73');
-  const [varPrecio, setVarPrecio] = useState('18000');
+  const [varPrecio, setVarPrecio] = useState('0');
 
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -625,11 +734,22 @@ export default function App() {
               {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{(subiendoFoto || guardando) ? '⏳ ' : ''}{mensajeAdmin}</div>}
 
               {adminTab === 'portada' && (
-                <form onSubmit={guardarPortadaCompleta} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                <form onSubmit={guardarPortadaCompleta} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
                   <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título" style={inputDark} />
                   <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo" style={inputDark} />
                   <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4" style={inputDark} />
-                  <label style={{ fontSize: 12 }}>Valor por cm² ($)<input type="number" value={precioPorCm2} onChange={(e) => setPrecioPorCm2(Number(e.target.value) || 0)} style={inputDark} /></label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                    <div style={{ background: '#0f172a', padding: 10, borderRadius: 10, display: 'grid', gap: 6 }}>
+                      <strong style={{ fontSize: 13 }}>Dinosaurio izquierdo</strong>
+                      {portada.dinoGrandeSrc && <img src={portada.dinoGrandeSrc} alt="Dino izquierdo" style={{ height: 64, objectFit: 'contain' }} />}
+                      <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-izq'); if (url) setPortada((p) => ({ ...p, dinoGrandeSrc: url })); } e.currentTarget.value = ''; }} />
+                    </div>
+                    <div style={{ background: '#0f172a', padding: 10, borderRadius: 10, display: 'grid', gap: 6 }}>
+                      <strong style={{ fontSize: 13 }}>Dinosaurio derecho</strong>
+                      {portada.dinoChicoSrc && <img src={portada.dinoChicoSrc} alt="Dino derecho" style={{ height: 64, objectFit: 'contain' }} />}
+                      <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-der'); if (url) setPortada((p) => ({ ...p, dinoChicoSrc: url })); } e.currentTarget.value = ''; }} />
+                    </div>
+                  </div>
                   <button type="submit" style={btnVerde}>Guardar portada</button>
                 </form>
               )}
@@ -639,7 +759,7 @@ export default function App() {
                   <form onSubmit={guardarProducto} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
                     <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
                     <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>{CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-                    <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio" style={inputDark} />
+                    <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio (opcional)" style={inputDark} />
                     <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Descripción" style={inputDark} />
                     <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
                     <button type="submit" style={btnVerde}>{editProdId ? 'Guardar cambios' : 'Guardar producto'}</button>
@@ -708,7 +828,6 @@ export default function App() {
                       <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}><option value="clasico">Clásica</option><option value="oversize">Oversize</option><option value="mujer">Mujer</option><option value="baby">Baby tee</option><option value="nino">Niño</option></select>
                       <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Torso cm" style={inputDark} />
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
-                      <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio $" style={inputDark} />
                     </div>
                     <button type="submit" style={btnVerde}>{editVarId ? 'Guardar cambios del talle' : 'Agregar estilo / talle'}</button>
                   </form>
@@ -721,7 +840,7 @@ export default function App() {
                     {variantes.map((v) => (
                       <div key={v.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10, flexWrap: 'wrap' }}>
                         <div style={{ fontSize: 13 }}>
-                          <strong>{v.estilo}</strong> · Talle <strong>{v.talle}</strong> · {v.ancho_cm}×{v.largo_cm} cm · {formatoARS(v.precio_remera || 0)}
+                          <strong>{v.estilo}</strong> · Talle <strong>{v.talle}</strong> · {v.ancho_cm}×{v.largo_cm} cm
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button type="button" onClick={() => { setEditVarId(v.id); setVarEstilo(v.estilo); setVarTalle(v.talle); setVarSilueta(v.silueta); setVarAncho(String(v.ancho_cm)); setVarLargo(String(v.largo_cm)); setVarPrecio(String(v.precio_remera)); }} style={btnAzul}>Editar</button>
@@ -735,7 +854,7 @@ export default function App() {
 
               {adminTab === 'pedidos' && pedidos.map((p) => (
                 <div key={p.id} style={{ background: '#1e293b', padding: 12, borderRadius: 10, marginBottom: 8 }}>
-                  <strong>{p.estampa_titulo}</strong> — {p.talle} · {p.color_remera} · <strong>{formatoARS(p.precio_total)}</strong>
+                  <strong>{p.estampa_titulo}</strong> — {p.talle} · {p.color_remera} · <strong>A cotizar</strong>
                   {p.nota && <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>{p.nota}</div>}
                 </div>
               ))}
@@ -756,7 +875,16 @@ export default function App() {
             <p style={{ margin: '0 0 14px', fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>{portada.subtitulo}</p>
             {renderRedesPortada()}
           </div>
-          <DinoDialogoBanner pasos={dialogosDino} audioActivo={audioActivo} modoVoz={modoVoz} onChangeModoVoz={setModoVoz} onToggleAudio={() => setAudioActivo((v) => !v)} onIrEstampas={() => setSeccion('Estampas')} />
+          <DinoDialogoBanner
+            pasos={dialogosDino}
+            dinoGrandeSrc={portada.dinoGrandeSrc}
+            dinoChicoSrc={portada.dinoChicoSrc}
+            audioActivo={audioActivo}
+            modoVoz={modoVoz}
+            onChangeModoVoz={setModoVoz}
+            onToggleAudio={() => setAudioActivo((v) => !v)}
+            onIrEstampas={() => setSeccion('Estampas')}
+          />
         </div>
       </header>
 
@@ -827,7 +955,6 @@ export default function App() {
               variantes={variantes}
               colores={colores}
               fotosEstilos={fotosEstilos}
-              precioPorCm2={precioPorCm2}
               guiaTallesUrl={guiaTallesUrl}
               whatsappNumero={WHATSAPP_NUMERO}
               mailWebhookUrl={mailWebhookUrl}
