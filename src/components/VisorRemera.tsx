@@ -209,6 +209,7 @@ export default function VisorRemera({
   const [enviandoWa, setEnviandoWa] = useState(false);
   const [urlCollagePedido, setUrlCollagePedido] = useState('');
   const [linksOriginalesPedido, setLinksOriginalesPedido] = useState<string[]>([]);
+  const [waUrlLista, setWaUrlLista] = useState('');
 
   const estilosDisponibles = useMemo(() => Array.from(new Set(variantes.map((v) => v.estilo))), [variantes]);
   const [estiloActivo, setEstiloActivo] = useState(estilosDisponibles[0] || 'Clásica');
@@ -279,6 +280,7 @@ export default function VisorRemera({
     setCapaActivaPorVista((prev) => ({ ...prev, [vista]: nueva.id }));
     setUrlCollagePedido('');
     setLinksOriginalesPedido([]);
+    setWaUrlLista('');
   };
 
   useEffect(() => {
@@ -304,6 +306,7 @@ export default function VisorRemera({
     setCapasPorVista((prev) => ({ ...prev, [vista]: [...(prev[vista] || []), nueva] }));
     setCapaActivaPorVista((prev) => ({ ...prev, [vista]: nueva.id }));
     setUrlCollagePedido('');
+    setWaUrlLista('');
   }, [agregarEstampaTrigger, torsoAnchoCm, torsoLargoCm, vistaActiva]);
 
   const actualizarCapaActiva = (patch: Partial<CapaEstampa>) => {
@@ -313,6 +316,7 @@ export default function VisorRemera({
       [vistaActiva]: (prev[vistaActiva] || []).map((c) => (c.id === capaActiva.id ? { ...c, ...patch } : c)),
     }));
     setUrlCollagePedido('');
+    setWaUrlLista('');
   };
 
   const moverCapaOrden = (capaId: string, dir: -1 | 1) => {
@@ -508,18 +512,18 @@ export default function VisorRemera({
     const vistasTxt = VISTAS_REMERA.map((v) => {
       const capas = capasPorVista[v.id] || [];
       if (!capas.length) return `  - ${v.label}: sin estampa`;
-      return `  - ${v.label}: ${capas.map((c) => `${c.titulo} (${c.anchoCm.toFixed(1)}×${c.altoCm.toFixed(1)}cm @ X:${c.posX}%,Y:${c.posY}%)`).join(', ')}`;
+      return `  - ${v.label}: ${capas.map((c) => `${c.titulo} (${c.anchoCm.toFixed(1)}×${c.altoCm.toFixed(1)}cm)`).join(', ')}`;
     }).join('\n');
 
     return [
-      'Hola MA LU! Pedido confirmado (remera completa):',
+      'Hola MA LU! Pedido confirmado:',
       `• Estilo / Talle: ${varianteActual?.estilo} ${varianteActual?.talle} (${torsoAnchoCm}×${torsoLargoCm} cm)`,
       `• Color: ${colorActual?.nombre}`,
       `• Capas: ${totalCapas}`,
       vistasTxt,
       `• Total: ${formatoARS(precioTotal)}`,
-      collageUrl ? `• Vista previa (4 vistas): ${collageUrl}` : '',
-      originales.length ? `• Archivos originales para imprimir:\n${originales.map((l) => `  - ${l}`).join('\n')}` : '',
+      collageUrl ? `• Collage: ${collageUrl}` : '',
+      originales.length ? `• Originales:\n${originales.map((l) => `  - ${l}`).join('\n')}` : '',
       clienteContacto.trim() ? `• Contacto: ${clienteContacto.trim()}` : '',
       notaPedido.trim() ? `• Nota: ${notaPedido.trim()}` : '',
     ]
@@ -528,8 +532,9 @@ export default function VisorRemera({
   };
 
   const confirmarYEnviarWhatsApp = async () => {
+    const popup = window.open('', '_blank', 'noopener,noreferrer');
     setEnviandoWa(true);
-    setEstadoPedido('Subiendo vista previa y archivos originales para imprimir...');
+    setEstadoPedido('Subiendo vista previa y preparando WhatsApp...');
     try {
       let collageUrl = urlCollagePedido;
       const col = await generarCollage();
@@ -577,9 +582,16 @@ export default function VisorRemera({
       }
       await onPedidoGuardado?.();
 
-      const msg = construirTextoWhatsApp(collageUrl, originales);
-      window.open(`https://wa.me/${whatsappNumero}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
-      setEstadoPedido('Listo: se abrió WhatsApp con la vista previa y los links de descarga para imprimir.');
+      const msg = construirTextoWhatsApp(collageUrl, originales).slice(0, 1800);
+      const urlWa = `https://wa.me/${whatsappNumero}?text=${encodeURIComponent(msg)}`;
+      setWaUrlLista(urlWa);
+
+      if (popup && !popup.closed) {
+        popup.location.href = urlWa;
+      } else {
+        window.location.assign(urlWa);
+      }
+      setEstadoPedido('Pedido guardado. Si WhatsApp no abrió sola, usá el enlace directo de abajo.');
     } finally {
       setEnviandoWa(false);
     }
@@ -789,6 +801,12 @@ export default function VisorRemera({
       <button type="button" disabled={enviandoWa} onClick={confirmarYEnviarWhatsApp} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
         {enviandoWa ? 'Subiendo imágenes y preparando WhatsApp...' : 'Confirmar por WhatsApp (con links para imprimir)'}
       </button>
+
+      {waUrlLista && (
+        <a href={waUrlLista} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', fontSize: 12, fontWeight: 800, color: colorAcento }}>
+          Si no se abrió WhatsApp, tocá acá para enviar el pedido
+        </a>
+      )}
     </aside>
   );
 }
