@@ -7,6 +7,19 @@ type SiluetaBase = 'clasico' | 'oversize' | 'mujer' | 'baby' | 'nino';
 type AlineacionPortada = 'left' | 'center' | 'right';
 type FormaLogo = 'circulo' | 'redondeado' | 'cuadrado' | 'original';
 type LayoutRedes = 'columna' | 'fila' | 'libre';
+type VistaRemera = 'frente' | 'espalda' | 'manga-izq' | 'manga-der';
+
+interface CapaEstampa {
+  id: string;
+  titulo: string;
+  imagenUrl: string;
+  anchoCm: number;
+  altoCm: number;
+  posX: number;
+  posY: number;
+  bloquearProporcion: boolean;
+  ratioImg: number;
+}
 
 interface Producto {
   id: string;
@@ -130,36 +143,23 @@ const FACEBOOK_URL = 'https://www.facebook.com/search/top?q=MA%20LU';
 const MAPS_URL =
   'https://www.google.com/maps/search/?api=1&query=Calle+8+774+La+Plata+Buenos+Aires+Argentina';
 
+const VISTAS_REMERA: { id: VistaRemera; label: string }[] = [
+  { id: 'frente', label: 'Frente' },
+  { id: 'espalda', label: 'Espalda' },
+  { id: 'manga-izq', label: 'Manga izq.' },
+  { id: 'manga-der', label: 'Manga der.' },
+];
+
 const ETIQUETAS_GRUPOS_DEFAULT: Record<GrupoEstampa, string> = {
   Semitono: 'Semitono',
   Entera: 'Entera',
 };
 
 const PASOS_DINO_DEFAULT: PasoDino[] = [
-  {
-    speaker: 'grande',
-    texto: '¿Viste cómo funciona Malu?',
-    voz: 'hombre',
-    audioSrc: '',
-  },
-  {
-    speaker: 'chico',
-    texto: 'No, ¿cómo?',
-    voz: 'chica',
-    audioSrc: '',
-  },
-  {
-    speaker: 'grande',
-    texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.',
-    voz: 'hombre',
-    audioSrc: '',
-  },
-  {
-    speaker: 'chico',
-    texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.',
-    voz: 'chica',
-    audioSrc: '',
-  },
+  { speaker: 'grande', texto: '¿Viste cómo funciona Malu?', voz: 'hombre', audioSrc: '' },
+  { speaker: 'chico', texto: 'No, ¿cómo?', voz: 'chica', audioSrc: '' },
+  { speaker: 'grande', texto: 'Subís tu foto, le sacás el fondo y ves cómo queda en una remera estampada con el color, el talle y la medida que elijas.', voz: 'hombre', audioSrc: '' },
+  { speaker: 'chico', texto: '¡Ah, está buenísimo, genial! Vamos a probarlo.', voz: 'chica', audioSrc: '' },
 ];
 
 const PORTADA_DEFAULT: ConfigPortada = {
@@ -331,7 +331,7 @@ const resumirErrorHttp = (status: number, raw: string) => {
   return limpio.slice(0, 220);
 };
 
-const esUrlImagen = (v: string) => /^https?:\/\//i.test(v) || v.startsWith('/') || v.startsWith('data:image');
+const esUrlImagen = (v: string) => /^https?:\/\//i.test(v) || v.startsWith('/') || v.startsWith('data:image') || v.startsWith('blob:');
 
 const parsearBadges = (prod: Producto): { principal: string; descuento: string } => {
   if (prod.badge_descuento?.trim()) {
@@ -381,9 +381,48 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
     img.src = src;
   });
 
-function SiluetaRemera({ silueta, colorHex, anchoCm, largoCm }: { silueta: SiluetaBase; colorHex: string; anchoCm: number; largoCm: number }) {
+const cargarImagenCanvas = (src: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+function SiluetaRemera({
+  vista,
+  silueta,
+  colorHex,
+  anchoCm,
+  largoCm,
+}: {
+  vista: VistaRemera;
+  silueta: SiluetaBase;
+  colorHex: string;
+  anchoCm: number;
+  largoCm: number;
+}) {
   const isLight = colorHex.toLowerCase() === '#f8fafc' || colorHex.toLowerCase() === '#ffffff';
   const stroke = isLight ? '#64748b' : 'rgba(15,23,42,0.48)';
+
+  if (vista === 'manga-izq' || vista === 'manga-der') {
+    const flip = vista === 'manga-der';
+    return (
+      <svg viewBox="0 0 260 220" style={{ width: '100%', height: '100%', display: 'block', transform: flip ? 'scaleX(-1)' : undefined }} aria-hidden="true">
+        <path
+          d="M 48 48 L 210 32 L 222 178 L 36 164 Z"
+          fill={colorHex}
+          stroke={stroke}
+          strokeWidth="4"
+          strokeLinejoin="round"
+        />
+        <rect x="64" y="64" width="126" height="90" rx="10" fill="none" stroke="rgba(255,255,255,0.35)" strokeDasharray="6 6" strokeWidth="2" />
+      </svg>
+    );
+  }
+
   const vbW = 360;
   const ratio = Math.max(0.85, Math.min(1.45, (largoCm || 74) / Math.max(40, anchoCm || 54)));
   const vbH = Math.round(285 * ratio);
@@ -393,11 +432,12 @@ function SiluetaRemera({ silueta, colorHex, anchoCm, largoCm }: { silueta: Silue
   const ruedoY = silueta === 'baby' ? Math.round(vbH * 0.72) : vbH - 14;
   const cintura = silueta === 'mujer' ? -10 : 0;
   const pathD = `M 142 22 Q 180 ${silueta === 'mujer' ? 54 : 45} 218 22 L ${vbW - mangaExt} ${mangaYTop} L ${vbW - (mangaExt - 22)} ${mangaYBot} L ${torsoRight} ${axilaY} L ${torsoRight + cintura} ${ruedoY} Q 180 ${ruedoY + 10} ${torsoLeft - cintura} ${ruedoY} L ${torsoLeft} ${axilaY} L ${mangaExt - 22} ${mangaYBot} L ${mangaExt} ${mangaYTop} Z`;
+  const cuelloD = vista === 'espalda' ? 'M 142 22 Q 180 38 218 22' : 'M 140 22 Q 180 56 220 22';
 
   return (
     <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden="true">
       <path d={pathD} fill={colorHex} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M 140 22 Q 180 56 220 22" fill="none" stroke={isLight ? '#475569' : 'rgba(255,255,255,0.24)'} strokeWidth="7" strokeLinecap="round" />
+      <path d={cuelloD} fill="none" stroke={isLight ? '#475569' : 'rgba(255,255,255,0.24)'} strokeWidth="7" strokeLinecap="round" />
     </svg>
   );
 }
@@ -447,17 +487,7 @@ function DinoPersonaje({
   }
 
   return (
-    <svg
-      viewBox="0 0 120 110"
-      width={size}
-      height={size}
-      style={{
-        display: 'block',
-        transform: flip ? 'scaleX(-1)' : undefined,
-        filter: 'drop-shadow(0 8px 14px rgba(2,6,23,0.35))',
-      }}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 120 110" width={size} height={size} style={{ display: 'block', transform: flip ? 'scaleX(-1)' : undefined, filter: 'drop-shadow(0 8px 14px rgba(2,6,23,0.35))' }} aria-hidden="true">
       <path d="M 10 78 Q 22 64 38 72 L 44 92 L 24 94 Z" fill={color} stroke={accent} strokeWidth="3" strokeLinejoin="round" />
       <polygon points="48,46 54,32 60,46" fill="#fde047" stroke={accent} strokeWidth="2" />
       <polygon points="60,40 67,25 73,40" fill="#fde047" stroke={accent} strokeWidth="2" />
@@ -498,84 +528,42 @@ function DinoDialogoBanner({
   const sessionRef = useRef(0);
 
   const limpiarTimers = () => {
-    if (avanceTimerRef.current) {
-      window.clearTimeout(avanceTimerRef.current);
-      avanceTimerRef.current = null;
-    }
-    if (audioElRef.current) {
-      audioElRef.current.pause();
-      audioElRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    if (avanceTimerRef.current) { window.clearTimeout(avanceTimerRef.current); avanceTimerRef.current = null; }
+    if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   };
 
   const reproducirPaso = (idx: number, sessionId: number) => {
     limpiarTimers();
     const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
     const paso = lista[idx % lista.length];
-
     const programarSiguiente = (ms: number) => {
       avanceTimerRef.current = window.setTimeout(() => {
         if (sessionRef.current !== sessionId) return;
         setPasoIdx((prev) => (prev + 1) % lista.length);
       }, ms);
     };
-
-    if (!audioActivo || modoVoz === 'solo-musica') {
-      setHablando(false);
-      programarSiguiente(3800);
-      return;
-    }
-
+    if (!audioActivo || modoVoz === 'solo-musica') { setHablando(false); programarSiguiente(3800); return; }
     if (paso.audioSrc?.trim()) {
       const el = new Audio(paso.audioSrc.trim());
       audioElRef.current = el;
       setHablando(true);
-      el.onended = () => {
-        if (sessionRef.current !== sessionId) return;
-        setHablando(false);
-        programarSiguiente(700);
-      };
-      el.onerror = () => {
-        if (sessionRef.current !== sessionId) return;
-        setHablando(false);
-        programarSiguiente(3800);
-      };
-      el.play().catch(() => {
-        if (sessionRef.current !== sessionId) return;
-        setHablando(false);
-        programarSiguiente(3800);
-      });
+      el.onended = () => { if (sessionRef.current === sessionId) { setHablando(false); programarSiguiente(700); } };
+      el.onerror = () => { if (sessionRef.current === sessionId) { setHablando(false); programarSiguiente(3800); } };
+      el.play().catch(() => { if (sessionRef.current === sessionId) { setHablando(false); programarSiguiente(3800); } });
       return;
     }
-
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const voices = window.speechSynthesis.getVoices();
       const esVoices = voices.filter((v) => /es(-|_|$)/i.test(v.lang));
       const pool = esVoices.length > 0 ? esVoices : voices;
-
-      const vozHombre =
-        pool.find((v) => /jorge|diego|carlos|mateo|raul|enrique|male|man|masculine/i.test(v.name)) ||
-        pool[0];
-      const vozChica =
-        pool.find((v) => /lucia|sofia|camila|valentina|paulina|helena|sabina|mia|female|woman|girl/i.test(v.name)) ||
-        pool[Math.min(1, Math.max(0, pool.length - 1))];
-
+      const vozHombre = pool.find((v) => /jorge|diego|carlos|mateo|raul|enrique|male|man|masculine/i.test(v.name)) || pool[0];
+      const vozChica = pool.find((v) => /lucia|sofia|camila|valentina|paulina|helena|sabina|mia|female|woman|girl/i.test(v.name)) || pool[Math.min(1, Math.max(0, pool.length - 1))];
       const utter = new SpeechSynthesisUtterance(paso.texto);
       utter.lang = 'es-AR';
-      if (paso.voz === 'hombre') {
-        if (vozHombre) utter.voice = vozHombre;
-        utter.pitch = 0.92;
-        utter.rate = 0.95;
-      } else {
-        if (vozChica) utter.voice = vozChica;
-        utter.pitch = 1.18;
-        utter.rate = 1.0;
-      }
+      if (paso.voz === 'hombre') { if (vozHombre) utter.voice = vozHombre; utter.pitch = 0.92; utter.rate = 0.95; }
+      else { if (vozChica) utter.voice = vozChica; utter.pitch = 1.18; utter.rate = 1.0; }
       utter.volume = 0.92;
-
       let terminado = false;
       const finalizar = (esperaExtra: number) => {
         if (terminado || sessionRef.current !== sessionId) return;
@@ -584,20 +572,13 @@ function DinoDialogoBanner({
         setHablando(false);
         programarSiguiente(esperaExtra);
       };
-
-      utter.onstart = () => {
-        if (sessionRef.current === sessionId) setHablando(true);
-      };
+      utter.onstart = () => { if (sessionRef.current === sessionId) setHablando(true); };
       utter.onend = () => finalizar(750);
       utter.onerror = () => finalizar(2400);
-
-      const estimadoMs = Math.max(4500, paso.texto.length * 85 + 2200);
-      avanceTimerRef.current = window.setTimeout(() => finalizar(400), estimadoMs);
-
+      avanceTimerRef.current = window.setTimeout(() => finalizar(400), Math.max(4500, paso.texto.length * 85 + 2200));
       window.speechSynthesis.speak(utter);
       return;
     }
-
     programarSiguiente(3800);
   };
 
@@ -605,137 +586,52 @@ function DinoDialogoBanner({
     sessionRef.current += 1;
     const sid = sessionRef.current;
     reproducirPaso(pasoIdx, sid);
-    return () => {
-      sessionRef.current += 1;
-      limpiarTimers();
-    };
+    return () => { sessionRef.current += 1; limpiarTimers(); };
   }, [pasoIdx, audioActivo, modoVoz, pasos]);
 
   const lista = pasos.length > 0 ? pasos : PASOS_DINO_DEFAULT;
   const actual = lista[pasoIdx % lista.length];
 
   return (
-    <div
-      style={{
-        marginTop: 22,
-        background: 'rgba(15, 23, 42, 0.36)',
-        border: '1px solid rgba(255, 255, 255, 0.22)',
-        borderRadius: 20,
-        padding: '16px 18px',
-        backdropFilter: 'blur(6px)',
-      }}
-    >
+    <div style={{ marginTop: 22, background: 'rgba(15, 23, 42, 0.36)', border: '1px solid rgba(255, 255, 255, 0.22)', borderRadius: 20, padding: '16px 18px', backdropFilter: 'blur(6px)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
-          {audioActivo
-            ? modoVoz === 'solo-musica'
-              ? '🎵 Solo música suave (sin voz robótica)'
-              : hablando
-                ? '🔊 Hablando (espera a terminar la frase)...'
-                : '🎵 Música suave activa'
-            : '🔇 Sonido desactivado'}
+          {audioActivo ? (modoVoz === 'solo-musica' ? '🎵 Solo música suave' : hablando ? '🔊 Hablando...' : '🎵 Música suave activa') : '🔇 Sonido desactivado'}
         </span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {audioActivo && (
-            <button
-              type="button"
-              onClick={() => onChangeModoVoz(modoVoz === 'auto' ? 'solo-musica' : 'auto')}
-              style={{ padding: '5px 11px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
-            >
+            <button type="button" onClick={() => onChangeModoVoz(modoVoz === 'auto' ? 'solo-musica' : 'auto')} style={{ padding: '5px 11px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
               {modoVoz === 'auto' ? '🎵 Solo música' : '🗣️ Activar voz'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={onToggleAudio}
-            style={{
-              padding: '5px 12px',
-              borderRadius: 999,
-              border: 'none',
-              background: audioActivo ? '#22c55e' : 'rgba(255,255,255,0.18)',
-              color: audioActivo ? '#052e16' : '#fff',
-              fontSize: 11,
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
+          <button type="button" onClick={onToggleAudio} style={{ padding: '5px 12px', borderRadius: 999, border: 'none', background: audioActivo ? '#22c55e' : 'rgba(255,255,255,0.18)', color: audioActivo ? '#052e16' : '#fff', fontSize: 11, fontWeight: 900, cursor: 'pointer' }}>
             {audioActivo ? '🔊 Silenciar' : '🔇 Activar sonido y música'}
           </button>
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(86px, 118px) 1fr minmax(68px, 92px)',
-          alignItems: 'center',
-          gap: 14,
-        }}
-      >
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(86px, 118px) 1fr minmax(68px, 92px)', alignItems: 'center', gap: 14 }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', animation: 'dinoFloat 2.8s ease-in-out infinite' }}>
           <DinoPersonaje src={dinoGrandeSrc} alt="Dino grande" size={102} color="#4ade80" belly="#fef08a" accent="#14532d" />
           <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: 0.6, color: '#bbf7d0', marginTop: -4 }}>DINO GRANDE</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              position: 'relative',
-              background: '#ffffff',
-              color: '#0f172a',
-              borderRadius: 18,
-              padding: '13px 18px',
-              maxWidth: 560,
-              width: '100%',
-              boxShadow: '0 12px 26px rgba(2, 6, 23, 0.28)',
-              border: actual.speaker === 'grande' ? '3px solid #4ade80' : '3px solid #38bdf8',
-              animation: 'bubblePop 0.35s ease',
-            }}
-          >
+          <div style={{ position: 'relative', background: '#ffffff', color: '#0f172a', borderRadius: 18, padding: '13px 18px', maxWidth: 560, width: '100%', boxShadow: '0 12px 26px rgba(2, 6, 23, 0.28)', border: actual.speaker === 'grande' ? '3px solid #4ade80' : '3px solid #38bdf8', animation: 'bubblePop 0.35s ease' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <span style={{ fontSize: 11, fontWeight: 900, color: actual.speaker === 'grande' ? '#15803d' : '#0369a1' }}>
                 {actual.speaker === 'grande' ? '🦕 Dino grande' : '🦖 Dino chiquito'}
               </span>
               <div style={{ display: 'flex', gap: 5 }}>
                 {lista.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={`Diálogo ${i + 1}`}
-                    onClick={() => setPasoIdx(i)}
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      background: i === pasoIdx ? '#002b8e' : '#cbd5e1',
-                    }}
-                  />
+                  <button key={i} type="button" aria-label={`Diálogo ${i + 1}`} onClick={() => setPasoIdx(i)} style={{ width: 8, height: 8, borderRadius: '50%', border: 'none', padding: 0, cursor: 'pointer', background: i === pasoIdx ? '#002b8e' : '#cbd5e1' }} />
                 ))}
               </div>
             </div>
-            <div style={{ fontSize: 'clamp(14px, 1.8vw, 17px)', fontWeight: 800, lineHeight: 1.35 }}>
-              {actual.texto}
-            </div>
+            <div style={{ fontSize: 'clamp(14px, 1.8vw, 17px)', fontWeight: 800, lineHeight: 1.35 }}>{actual.texto}</div>
           </div>
 
-          <button
-            type="button"
-            onClick={onIrEstampas}
-            style={{
-              padding: '9px 18px',
-              borderRadius: 999,
-              border: '2px solid #fde047',
-              background: '#fde047',
-              color: '#001f6b',
-              fontWeight: 900,
-              fontSize: 13,
-              cursor: 'pointer',
-              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
-            }}
-          >
+          <button type="button" onClick={onIrEstampas} style={{ padding: '9px 18px', borderRadius: 999, border: '2px solid #fde047', background: '#fde047', color: '#001f6b', fontWeight: 900, fontSize: 13, cursor: 'pointer', boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)' }}>
             Probar Armá tu remera →
           </button>
         </div>
@@ -793,19 +689,26 @@ export default function App() {
   const [resenaTexto, setResenaTexto] = useState('');
   const [estadoResena, setEstadoResena] = useState('');
 
-  const [estampaSelId, setEstampaSelId] = useState('');
-  const [estampaPropiaUrl, setEstampaPropiaUrl] = useState('');
+  // --- Estado multivista + multicapa del visor (conserva quitafondo y controles) ---
+  const [vistaActiva, setVistaActiva] = useState<VistaRemera>('frente');
+  const [capasPorVista, setCapasPorVista] = useState<Record<VistaRemera, CapaEstampa[]>>({
+    frente: [],
+    espalda: [],
+    'manga-izq': [],
+    'manga-der': [],
+  });
+  const [capaActivaPorVista, setCapaActivaPorVista] = useState<Record<VistaRemera, string>>({
+    frente: '',
+    espalda: '',
+    'manga-izq': '',
+    'manga-der': '',
+  });
   const [toleranciaFondo, setToleranciaFondo] = useState(38);
   const [procesandoFondo, setProcesandoFondo] = useState(false);
-  const [ratioImg, setRatioImg] = useState(1);
+  const [exportandoRemera, setExportandoRemera] = useState(false);
   const [estiloActivo, setEstiloActivo] = useState('Clásica');
   const [varianteId, setVarianteId] = useState(VARIANTES_DEFAULT[2].id);
   const [colorNombre, setColorNombre] = useState(COLORES_DEFAULT[0].nombre);
-  const [posX, setPosX] = useState(0);
-  const [posY, setPosY] = useState(-4);
-  const [anchoEstampaCm, setAnchoEstampaCm] = useState(28);
-  const [altoEstampaCm, setAltoEstampaCm] = useState(28);
-  const [bloquearProporcion, setBloquearProporcion] = useState(true);
   const [clienteContacto, setClienteContacto] = useState('');
   const [notaPedido, setNotaPedido] = useState('');
   const [estadoPedido, setEstadoPedido] = useState('');
@@ -873,30 +776,16 @@ export default function App() {
 
   useEffect(() => {
     if (!audioActivo || mostrarAdmin) {
-      if (musicTimerRef.current) {
-        window.clearInterval(musicTimerRef.current);
-        musicTimerRef.current = null;
-      }
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
-      }
+      if (musicTimerRef.current) { window.clearInterval(musicTimerRef.current); musicTimerRef.current = null; }
+      if (audioCtxRef.current) { audioCtxRef.current.close().catch(() => {}); audioCtxRef.current = null; }
       return;
     }
-
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     audioCtxRef.current = ctx;
-
-    const acordes = [
-      [261.63, 329.63, 392.0],
-      [220.0, 261.63, 329.63],
-      [174.61, 220.0, 349.23],
-      [196.0, 246.94, 392.0],
-    ];
+    const acordes = [[261.63, 329.63, 392.0], [220.0, 261.63, 329.63], [174.61, 220.0, 349.23], [196.0, 246.94, 392.0]];
     let step = 0;
-
     const tocarAcorde = () => {
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const freqs = acordes[step % acordes.length];
@@ -916,15 +805,10 @@ export default function App() {
         osc.stop(now + 3.7);
       });
     };
-
     tocarAcorde();
     musicTimerRef.current = window.setInterval(tocarAcorde, 3800);
-
     return () => {
-      if (musicTimerRef.current) {
-        window.clearInterval(musicTimerRef.current);
-        musicTimerRef.current = null;
-      }
+      if (musicTimerRef.current) { window.clearInterval(musicTimerRef.current); musicTimerRef.current = null; }
       ctx.close().catch(() => {});
       audioCtxRef.current = null;
     };
@@ -934,11 +818,7 @@ export default function App() {
     () => ({ ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}) }),
     [portada.etiquetasGrupos]
   );
-
-  const dialogosDino = useMemo(
-    () => normalizarDialogosDino(portada.dialogosDino),
-    [portada.dialogosDino]
-  );
+  const dialogosDino = useMemo(() => normalizarDialogosDino(portada.dialogosDino), [portada.dialogosDino]);
 
   const cargarTodo = async () => {
     setCargando(true);
@@ -969,9 +849,7 @@ export default function App() {
             setColores(cfgs[0].colores_json);
             setColorNombre(cfgs[0].colores_json[0].nombre);
           }
-          if (cfgs[0].fotos_estilos_json && typeof cfgs[0].fotos_estilos_json === 'object') {
-            setFotosEstilos(cfgs[0].fotos_estilos_json);
-          }
+          if (cfgs[0].fotos_estilos_json && typeof cfgs[0].fotos_estilos_json === 'object') setFotosEstilos(cfgs[0].fotos_estilos_json);
           if (cfgs[0].portada_json && typeof cfgs[0].portada_json === 'object') {
             const merged = normalizarPortada(cfgs[0].portada_json);
             setPortada(merged);
@@ -1025,25 +903,14 @@ export default function App() {
       if (cur.target === 'red-item') {
         const dx = Math.max(-220, Math.min(220, cur.origX + (e.clientX - cur.startX)));
         const dy = Math.max(-140, Math.min(140, cur.origY + (e.clientY - cur.startY)));
-        setPortada((prev) => ({
-          ...prev,
-          redes: prev.redes.map((r, i) => (i === cur.redIdx ? { ...r, x: Math.round(dx), y: Math.round(dy) } : r)),
-        }));
+        setPortada((prev) => ({ ...prev, redes: prev.redes.map((r, i) => (i === cur.redIdx ? { ...r, x: Math.round(dx), y: Math.round(dy) } : r)) }));
         return;
       }
       const dx = Math.max(-240, Math.min(240, cur.origX + (e.clientX - cur.startX)));
       const dy = Math.max(-90, Math.min(90, cur.origY + (e.clientY - cur.startY)));
-      setPortada((prev) =>
-        cur.target === 'logo'
-          ? { ...prev, logoX: Math.round(dx), logoY: Math.round(dy) }
-          : { ...prev, redesX: Math.round(dx), redesY: Math.round(dy) }
-      );
+      setPortada((prev) => (cur.target === 'logo' ? { ...prev, logoX: Math.round(dx), logoY: Math.round(dy) } : { ...prev, redesX: Math.round(dx), redesY: Math.round(dy) }));
     };
-    const onUp = () => {
-      dragRef.current = null;
-      panDragRef.current = null;
-      lupaDragRef.current = null;
-    };
+    const onUp = () => { dragRef.current = null; panDragRef.current = null; lupaDragRef.current = null; };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
@@ -1055,47 +922,211 @@ export default function App() {
   const colorActual = useMemo(() => colores.find((c) => c.nombre === colorNombre) || colores[0] || COLORES_DEFAULT[0], [colores, colorNombre]);
   const subseccionesDelGrupo = useMemo(() => subsecciones.filter((s) => s.grupo === grupoFiltro), [subsecciones, grupoFiltro]);
   const estampasFiltradas = useMemo(() => estampas.filter((e) => e.tipo === grupoFiltro && (subseccionFiltro === 'Todas' || e.subseccion === subseccionFiltro)), [estampas, grupoFiltro, subseccionFiltro]);
-  const estampaActual = useMemo(() => estampas.find((e) => e.id === estampaSelId) || estampasFiltradas[0] || estampas[0], [estampas, estampasFiltradas, estampaSelId]);
-  const imagenVisor = estampaPropiaUrl || estampaActual?.imagen_url || '';
+
+  const capasVistaActual = capasPorVista[vistaActiva] || [];
+  const capaActiva = useMemo(
+    () => capasVistaActual.find((c) => c.id === capaActivaPorVista[vistaActiva]) || capasVistaActual[capasVistaActual.length - 1] || null,
+    [capasVistaActual, capaActivaPorVista, vistaActiva]
+  );
 
   const promedioEstrellas = useMemo(() => {
     if (!resenas.length) return '5.0';
     return (resenas.reduce((a, r) => a + (Number(r.estrellas) || 5), 0) / resenas.length).toFixed(1);
   }, [resenas]);
 
-  useEffect(() => {
-    if (!imagenVisor) return;
-    const img = new Image();
-    img.onload = () => {
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        const ratio = img.naturalHeight / img.naturalWidth;
-        setRatioImg(ratio);
-        setAltoEstampaCm((prev) => (bloquearProporcion ? Number(Math.min(varianteActual.largo_cm, Math.max(8, anchoEstampaCm * ratio)).toFixed(1)) : prev));
-      }
-    };
-    img.src = imagenVisor;
-  }, [imagenVisor]);
-
   const torsoAnchoCm = Math.max(25, varianteActual.ancho_cm);
   const torsoLargoCm = Math.max(30, varianteActual.largo_cm);
-  const maxAnchoEstampaCm = Math.max(14, torsoAnchoCm - 2);
-  const maxAltoEstampaCm = Math.max(16, torsoLargoCm - 6);
-  const anchoRealCm = Math.min(maxAnchoEstampaCm, Math.max(8, anchoEstampaCm));
-  const altoRealCm = Math.min(maxAltoEstampaCm, Math.max(8, bloquearProporcion ? anchoRealCm * ratioImg : altoEstampaCm));
+  const esManga = vistaActiva === 'manga-izq' || vistaActiva === 'manga-der';
+  const maxAnchoEstampaCm = esManga ? 16 : Math.max(14, torsoAnchoCm - 2);
+  const maxAltoEstampaCm = esManga ? 16 : Math.max(16, torsoLargoCm - 6);
+
+  const agregarCapaEnVista = async (vista: VistaRemera, titulo: string, imagenUrlSrc: string) => {
+    if (!imagenUrlSrc) return;
+    let ratio = 1;
+    const img = await cargarImagenCanvas(imagenUrlSrc);
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      ratio = img.naturalHeight / img.naturalWidth;
+    }
+    const anchoInit = Math.min(maxAnchoEstampaCm, esManga ? 11 : 28);
+    const altoInit = Math.min(maxAltoEstampaCm, Math.max(6, Number((anchoInit * ratio).toFixed(1))));
+    const nueva: CapaEstampa = {
+      id: `capa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      titulo,
+      imagenUrl: imagenUrlSrc,
+      anchoCm: anchoInit,
+      altoCm: altoInit,
+      posX: 0,
+      posY: esManga ? 0 : -4,
+      bloquearProporcion: true,
+      ratioImg: ratio,
+    };
+    setCapasPorVista((prev) => ({
+      ...prev,
+      [vista]: [...(prev[vista] || []), nueva],
+    }));
+    setCapaActivaPorVista((prev) => ({ ...prev, [vista]: nueva.id }));
+  };
+
+  const actualizarCapaActiva = (patch: Partial<CapaEstampa>) => {
+    if (!capaActiva) return;
+    setCapasPorVista((prev) => ({
+      ...prev,
+      [vistaActiva]: (prev[vistaActiva] || []).map((c) => (c.id === capaActiva.id ? { ...c, ...patch } : c)),
+    }));
+  };
+
+  const moverCapaOrden = (capaId: string, dir: -1 | 1) => {
+    setCapasPorVista((prev) => {
+      const lista = [...(prev[vistaActiva] || [])];
+      const idx = lista.findIndex((c) => c.id === capaId);
+      const nextIdx = idx + dir;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= lista.length) return prev;
+      const [item] = lista.splice(idx, 1);
+      lista.splice(nextIdx, 0, item);
+      return { ...prev, [vistaActiva]: lista };
+    });
+  };
+
+  const eliminarCapa = (capaId: string) => {
+    setCapasPorVista((prev) => {
+      const rest = (prev[vistaActiva] || []).filter((c) => c.id !== capaId);
+      setCapaActivaPorVista((cur) => ({ ...cur, [vistaActiva]: rest[rest.length - 1]?.id || '' }));
+      return { ...prev, [vistaActiva]: rest };
+    });
+  };
+
+  const aplicarQuitafondoCapaActiva = async () => {
+    if (!capaActiva?.imagenUrl) return;
+    setProcesandoFondo(true);
+    try {
+      const limpia = await quitarFondoImagen(capaActiva.imagenUrl, toleranciaFondo);
+      actualizarCapaActiva({ imagenUrl: limpia });
+    } finally {
+      setProcesandoFondo(false);
+    }
+  };
 
   const factorMangaTotal = varianteActual.silueta === 'oversize' ? 1.66 : 1.54;
   const pxPorCm = Math.max(1.5, Math.min(Math.max(240, visorBox.width - 32) / (torsoAnchoCm * factorMangaTotal), Math.max(300, visorBox.height - 68) / torsoLargoCm));
   const torsoAnchoPx = Math.round(torsoAnchoCm * pxPorCm);
-  const remeraAnchoPx = Math.round(torsoAnchoPx * factorMangaTotal);
-  const remeraLargoPx = Math.round(torsoLargoCm * pxPorCm);
-  const estampaAnchoPx = Math.round(anchoRealCm * pxPorCm);
-  const estampaAltoPx = Math.round(altoRealCm * pxPorCm);
-  const offsetXPx = (posX / 25) * Math.max(0, (torsoAnchoPx - estampaAnchoPx) * 0.48);
-  const offsetYPx = (posY / 25) * Math.max(0, (remeraLargoPx - estampaAltoPx) * 0.34);
+  const remeraAnchoPx = esManga ? Math.min(300, Math.max(210, visorBox.width - 80)) : Math.round(torsoAnchoPx * factorMangaTotal);
+  const remeraLargoPx = esManga ? 250 : Math.round(torsoLargoCm * pxPorCm);
 
-  const precioTotal = (Number(varianteActual.precio_remera) || 0) + Math.round((anchoRealCm * altoRealCm * precioPorCm2) / 500) * 500;
-  const medidaResumen = `${anchoRealCm.toFixed(1)} × ${altoRealCm.toFixed(1)} cm`;
-  const fotoEstiloActual = fotosEstilos[varianteActual.estilo] || '';
+  const totalCapas = useMemo(
+    () => Object.values(capasPorVista).reduce((acc, arr) => acc + arr.length, 0),
+    [capasPorVista]
+  );
+
+  const areaTotalCm2 = useMemo(() => {
+    let sum = 0;
+    for (const vista of Object.keys(capasPorVista) as VistaRemera[]) {
+      for (const c of capasPorVista[vista] || []) {
+        sum += Math.max(1, c.anchoCm) * Math.max(1, c.altoCm);
+      }
+    }
+    return sum;
+  }, [capasPorVista]);
+
+  const precioTotal = (Number(varianteActual.precio_remera) || 0) + Math.round((areaTotalCm2 * precioPorCm2) / 500) * 500;
+  const medidaResumen = capaActiva
+    ? `${capaActiva.anchoCm.toFixed(1)} × ${capaActiva.altoCm.toFixed(1)} cm`
+    : `${totalCapas} capas`;
+  const fotoEstiloActual = vistaActiva === 'frente' ? fotosEstilos[varianteActual.estilo] || '' : '';
+
+  const renderizarVistaEnCanvas = async (vista: VistaRemera, anchoCanvas = 640, altoCanvas = 640): Promise<string> => {
+    const canvas = document.createElement('canvas');
+    canvas.width = anchoCanvas;
+    canvas.height = altoCanvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, anchoCanvas, altoCanvas);
+
+    // Silueta base
+    const esMangaCanvas = vista === 'manga-izq' || vista === 'manga-der';
+    const isLight = colorActual.hex.toLowerCase() === '#f8fafc' || colorActual.hex.toLowerCase() === '#ffffff';
+    ctx.fillStyle = colorActual.hex;
+    ctx.strokeStyle = isLight ? '#64748b' : '#0f172a';
+    ctx.lineWidth = 6;
+
+    if (esMangaCanvas) {
+      ctx.beginPath();
+      ctx.roundRect(90, 90, anchoCanvas - 180, altoCanvas - 180, 28);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(130, 55, anchoCanvas - 260, altoCanvas - 90, 36);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const capas = capasPorVista[vista] || [];
+    for (const capa of capas) {
+      const img = await cargarImagenCanvas(capa.imagenUrl);
+      if (!img) continue;
+      const escala = esMangaCanvas ? 14 : 11;
+      const w = Math.min(anchoCanvas * 0.72, Math.max(60, capa.anchoCm * escala));
+      const h = Math.min(altoCanvas * 0.72, Math.max(60, capa.altoCm * escala));
+      const dx = (capa.posX / 25) * (anchoCanvas * 0.16);
+      const dy = (capa.posY / 25) * (altoCanvas * 0.14);
+      const x = anchoCanvas / 2 - w / 2 + dx;
+      const y = altoCanvas / 2 - h / 2 + dy;
+      ctx.drawImage(img, x, y, w, h);
+    }
+
+    ctx.fillStyle = 'rgba(15,23,42,0.85)';
+    ctx.fillRect(16, altoCanvas - 46, 260, 30);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.fillText(`${vista.toUpperCase()} · ${capas.length} capa(s)`, 28, altoCanvas - 25);
+
+    return canvas.toDataURL('image/png');
+  };
+
+  const descargarRemeraCompleta = async () => {
+    setExportandoRemera(true);
+    try {
+      const vistasData: { vista: VistaRemera; label: string; dataUrl: string }[] = [];
+      for (const v of VISTAS_REMERA) {
+        const dataUrl = await renderizarVistaEnCanvas(v.id, 640, 640);
+        vistasData.push({ vista: v.id, label: v.label, dataUrl });
+      }
+
+      // Collage 2x2 completo
+      const collage = document.createElement('canvas');
+      collage.width = 1320;
+      collage.height = 1360;
+      const ctx = collage.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, collage.width, collage.height);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.fillText(`MA LU · ${varianteActual.estilo} ${varianteActual.talle} · ${colorActual.nombre} · ${formatoARS(precioTotal)}`, 28, 46);
+
+        const coords = [
+          [20, 70],
+          [670, 70],
+          [20, 715],
+          [670, 715],
+        ];
+        for (let i = 0; i < vistasData.length; i++) {
+          const img = await cargarImagenCanvas(vistasData[i].dataUrl);
+          if (img) ctx.drawImage(img, coords[i][0], coords[i][1], 630, 630);
+        }
+
+        const link = document.createElement('a');
+        link.download = `malu-remera-completa-${limpiarClave(varianteActual.estilo)}-${limpiarClave(varianteActual.talle)}.png`;
+        link.href = collage.toDataURL('image/png');
+        link.click();
+      }
+      setEstadoPedido('Remera completa descargada en PNG (4 vistas).');
+    } finally {
+      setExportandoRemera(false);
+    }
+  };
 
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
   const productosFiltrados = useMemo(() => (categoriaActiva === 'Todos' ? productosVisibles : productosVisibles.filter((p) => p.categoria === categoriaActiva)), [categoriaActiva, productosVisibles]);
@@ -1110,11 +1141,7 @@ export default function App() {
   const redesLayout: LayoutRedes = portada.redesLayout || 'columna';
   const redesGap = portada.redesGap ?? 10;
 
-  const abrirModalProducto = (prod: Producto) => {
-    setProductoModal(prod);
-    setZoomProducto(1);
-    setPanProducto({ x: 0, y: 0 });
-  };
+  const abrirModalProducto = (prod: Producto) => { setProductoModal(prod); setZoomProducto(1); setPanProducto({ x: 0, y: 0 }); };
 
   const subirArchivoBucket = async (file: File, prefijo: string): Promise<string | null> => {
     setSubiendoFoto(true); setMensajeAdmin('Subiendo archivo...');
@@ -1141,63 +1168,25 @@ export default function App() {
     setGuardando(true);
     try {
       localStorage.setItem(PORTADA_LOCAL_KEY, JSON.stringify(portadaGuardar));
-      const payload = {
-        id: 'default',
-        portada_json: portadaGuardar,
-        video_portada_url: videoPortadaUrl.trim(),
-        guia_talles_url: guiaTallesUrl.trim(),
-        mail_webhook_url: mailWebhookUrl.trim(),
-      };
-
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, {
-        method: 'PATCH',
-        headers: { ...restHeaders, Prefer: 'return=representation' },
-        body: JSON.stringify(payload),
-      });
-
+      const payload = { id: 'default', portada_json: portadaGuardar, video_portada_url: videoPortadaUrl.trim(), guia_talles_url: guiaTallesUrl.trim(), mail_webhook_url: mailWebhookUrl.trim() };
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify(payload) });
       const raw = await res.text();
       let updatedRows: unknown[] = [];
-      try {
-        updatedRows = raw ? JSON.parse(raw) : [];
-      } catch {
-        updatedRows = [];
-      }
-
-      if (!res.ok) {
-        setMensajeAdmin(`Error DB (${res.status}): ${resumirErrorHttp(res.status, raw)}`);
-        return;
-      }
-
+      try { updatedRows = raw ? JSON.parse(raw) : []; } catch { updatedRows = []; }
+      if (!res.ok) { setMensajeAdmin(`Error DB (${res.status}): ${resumirErrorHttp(res.status, raw)}`); return; }
       if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
-        const ins = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas`, {
-          method: 'POST',
-          headers: { ...restHeaders, Prefer: 'return=representation' },
-          body: JSON.stringify(payload),
-        });
-        if (!ins.ok) {
-          setMensajeAdmin(`No se actualizó fila default (RLS/POST ${ins.status}): ${resumirErrorHttp(ins.status, await ins.text())}`);
-          return;
-        }
+        const ins = await fetch(`${SUPABASE_URL}/rest/v1/config_estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify(payload) });
+        if (!ins.ok) { setMensajeAdmin(`No se actualizó fila default (RLS/POST ${ins.status}): ${resumirErrorHttp(ins.status, await ins.text())}`); return; }
       }
-
       setMensajeAdmin('Configuración guardada en Supabase.');
       await cargarTodo();
-    } finally {
-      setGuardando(false);
-    }
+    } finally { setGuardando(false); }
   };
 
   const guardarEtiquetaGrupoPrincipal = async (grupo: GrupoEstampa, nuevoNombre: string) => {
     const limpio = nuevoNombre.trim();
     if (!limpio) return;
-    const nextPortada: ConfigPortada = {
-      ...portada,
-      etiquetasGrupos: {
-        ...ETIQUETAS_GRUPOS_DEFAULT,
-        ...(portada.etiquetasGrupos || {}),
-        [grupo]: limpio,
-      },
-    };
+    const nextPortada: ConfigPortada = { ...portada, etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}), [grupo]: limpio } };
     setPortada(nextPortada);
     setGrupoEditando(null);
     await guardarPortadaCompleta(undefined, nextPortada);
@@ -1212,21 +1201,9 @@ export default function App() {
     setPortada({ ...portada, redes: copy });
   };
 
-  const guardarVariantes = async (lista: VarianteRemera[]) => {
-    setVariantes(lista);
-    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ variantes_json: lista }) });
-    setMensajeAdmin('Estilos y talles guardados.');
-  };
-  const guardarColores = async (lista: ColorRemera[]) => {
-    setColores(lista);
-    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ colores_json: lista }) });
-    setMensajeAdmin('Colores guardados.');
-  };
-  const guardarFotosEstilos = async (mapa: Record<string, string>) => {
-    setFotosEstilos(mapa);
-    await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }) });
-    setMensajeAdmin('Foto de remera guardada.');
-  };
+  const guardarVariantes = async (lista: VarianteRemera[]) => { setVariantes(lista); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ variantes_json: lista }) }); setMensajeAdmin('Estilos y talles guardados.'); };
+  const guardarColores = async (lista: ColorRemera[]) => { setColores(lista); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ colores_json: lista }) }); setMensajeAdmin('Colores guardados.'); };
+  const guardarFotosEstilos = async (mapa: Record<string, string>) => { setFotosEstilos(mapa); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }) }); setMensajeAdmin('Foto de remera guardada.'); };
 
   const guardarOAgregarVariante = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1250,28 +1227,15 @@ export default function App() {
     e.preventDefault();
     if (!nombre.trim()) return;
     setGuardando(true);
-    const badgeCombinado = badgeDescuento.trim()
-      ? `${badge.trim() || 'Promo'} | ${badgeDescuento.trim()}`
-      : badge.trim();
-    const payload = {
-      nombre: nombre.trim(),
-      categoria,
-      descripcion: descripcion.trim(),
-      precio: precio.trim(),
-      badge: badgeCombinado,
-      imagen_url: imagenUrl.trim(),
-    };
+    const badgeCombinado = badgeDescuento.trim() ? `${badge.trim() || 'Promo'} | ${badgeDescuento.trim()}` : badge.trim();
+    const payload = { nombre: nombre.trim(), categoria, descripcion: descripcion.trim(), precio: precio.trim(), badge: badgeCombinado, imagen_url: imagenUrl.trim() };
     const res = await fetch(editProdId ? `${SUPABASE_URL}/rest/v1/productos?id=eq.${encodeURIComponent(editProdId)}` : `${SUPABASE_URL}/rest/v1/productos`, {
       method: editProdId ? 'PATCH' : 'POST',
       headers: { ...restHeaders, Prefer: 'return=representation' },
       body: JSON.stringify(payload),
     });
     setGuardando(false);
-    if (res.ok) {
-      setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setBadgeDescuento(''); setImagenUrl('');
-      setMensajeAdmin('Producto guardado.');
-      await cargarTodo();
-    }
+    if (res.ok) { setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setBadgeDescuento(''); setImagenUrl(''); setMensajeAdmin('Producto guardado.'); await cargarTodo(); }
   };
 
   const guardarEstampa = async (e: React.FormEvent) => {
@@ -1289,18 +1253,9 @@ export default function App() {
     if (!limpio) return;
     setGuardando(true);
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, {
-        method: 'POST',
-        headers: { ...restHeaders, Prefer: 'return=representation' },
-        body: JSON.stringify({ grupo: carpetaGrupoActiva, nombre: limpio }),
-      });
-      if (!res.ok) {
-        setMensajeAdmin(`Error al crear subcarpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`);
-        return;
-      }
-      setCarpetaNombre('');
-      setEstGrupo(carpetaGrupoActiva);
-      setEstSubseccion(limpio);
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ grupo: carpetaGrupoActiva, nombre: limpio }) });
+      if (!res.ok) { setMensajeAdmin(`Error al crear subcarpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`); return; }
+      setCarpetaNombre(''); setEstGrupo(carpetaGrupoActiva); setEstSubseccion(limpio);
       setMensajeAdmin(`Subcarpeta "${limpio}" creada en ${etiquetasGrupos[carpetaGrupoActiva]}.`);
       await cargarTodo();
     } finally { setGuardando(false); }
@@ -1311,39 +1266,20 @@ export default function App() {
     if (!limpio || limpio === sub.nombre) return;
     setGuardando(true);
     try {
-      const rSub = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, {
-        method: 'PATCH',
-        headers: { ...restHeaders, Prefer: 'return=representation' },
-        body: JSON.stringify({ nombre: limpio }),
-      });
-      if (!rSub.ok) {
-        setMensajeAdmin(`Error al renombrar subcarpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`);
-        return;
-      }
-      await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, {
-        method: 'PATCH',
-        headers: restHeaders,
-        body: JSON.stringify({ subseccion: limpio }),
-      });
-      setCarpetaRenombrarId(null);
-      setMensajeAdmin('Subcarpeta renombrada.');
-      await cargarTodo();
+      const rSub = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, { method: 'PATCH', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ nombre: limpio }) });
+      if (!rSub.ok) { setMensajeAdmin(`Error al renombrar subcarpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`); return; }
+      await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ subseccion: limpio }) });
+      setCarpetaRenombrarId(null); setMensajeAdmin('Subcarpeta renombrada.'); await cargarTodo();
     } finally { setGuardando(false); }
   };
 
   const moverEstampaRequest = async (id: string, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { ...restHeaders, Prefer: 'return=representation' },
-      body: JSON.stringify({ tipo, subseccion }),
-    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ tipo, subseccion }) });
     const raw = await res.text();
     if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, raw) };
     let rows: unknown[] = [];
     try { rows = raw ? JSON.parse(raw) : []; } catch { rows = []; }
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return { ok: false, error: 'No se actualizó ninguna fila (revisá RLS/UPDATE en public.estampas).' };
-    }
+    if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: 'No se actualizó ninguna fila (revisá RLS/UPDATE en public.estampas).' };
     return { ok: true };
   };
 
@@ -1351,22 +1287,14 @@ export default function App() {
     setGuardando(true);
     try {
       const res = await moverEstampaRequest(id, tipo, subseccion);
-      if (!res.ok) {
-        setMensajeAdmin(`No se pudo mover: ${res.error}`);
-        return;
-      }
+      if (!res.ok) { setMensajeAdmin(`No se pudo mover: ${res.error}`); return; }
       setEstampas((prev) => prev.map((e) => (e.id === id ? { ...e, tipo, subseccion } : e)));
-      setMensajeAdmin(`Movida a ${etiquetasGrupos[tipo]} / ${subseccion}.`);
-      await cargarTodo();
+      setMensajeAdmin(`Movida a ${etiquetasGrupos[tipo]} / ${subseccion}.`); await cargarTodo();
     } finally { setGuardando(false); }
   };
 
   const copiarEstampaRequest = async (est: Estampa, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, {
-      method: 'POST',
-      headers: { ...restHeaders, Prefer: 'return=representation' },
-      body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: est.precio_base || 0, imagen_url: est.imagen_url }),
-    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: est.precio_base || 0, imagen_url: est.imagen_url }) });
     if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, await res.text()) };
     return { ok: true };
   };
@@ -1375,12 +1303,8 @@ export default function App() {
     setGuardando(true);
     try {
       const res = await copiarEstampaRequest(est, tipo, subseccion);
-      if (!res.ok) {
-        setMensajeAdmin(`No se pudo copiar: ${res.error}`);
-        return;
-      }
-      setMensajeAdmin(`Copiada a ${etiquetasGrupos[tipo]} / ${subseccion}.`);
-      await cargarTodo();
+      if (!res.ok) { setMensajeAdmin(`No se pudo copiar: ${res.error}`); return; }
+      setMensajeAdmin(`Copiada a ${etiquetasGrupos[tipo]} / ${subseccion}.`); await cargarTodo();
     } finally { setGuardando(false); }
   };
 
@@ -1389,21 +1313,11 @@ export default function App() {
     if (!elegidas.length) return;
     setGuardando(true);
     try {
-      const results = await Promise.all(
-        elegidas.map((e) =>
-          modo === 'mover'
-            ? moverEstampaRequest(e.id, destinoLoteGrupo, destinoLoteCarpeta)
-            : copiarEstampaRequest(e, destinoLoteGrupo, destinoLoteCarpeta)
-        )
-      );
+      const results = await Promise.all(elegidas.map((e) => (modo === 'mover' ? moverEstampaRequest(e.id, destinoLoteGrupo, destinoLoteCarpeta) : copiarEstampaRequest(e, destinoLoteGrupo, destinoLoteCarpeta))));
       const fallos = results.filter((r) => !r.ok);
-      if (fallos.length > 0) {
-        setMensajeAdmin(`Se completaron ${results.length - fallos.length}/${results.length}. Error: ${fallos[0].error}`);
-      } else {
-        setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${etiquetasGrupos[destinoLoteGrupo]} / ${destinoLoteCarpeta}.`);
-      }
-      setSeleccionEstampas([]);
-      await cargarTodo();
+      if (fallos.length > 0) setMensajeAdmin(`Se completaron ${results.length - fallos.length}/${results.length}. Error: ${fallos[0].error}`);
+      else setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${etiquetasGrupos[destinoLoteGrupo]} / ${destinoLoteCarpeta}.`);
+      setSeleccionEstampas([]); await cargarTodo();
     } finally { setGuardando(false); }
   };
 
@@ -1412,11 +1326,8 @@ export default function App() {
     if (tabla === 'resenas_malu') {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/resenas_malu?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
       if (!res.ok) { const next = resenas.filter((r) => r.id !== id); setResenas(next); localStorage.setItem(RESENAS_LOCAL_KEY, JSON.stringify(next)); return; }
-    } else {
-      await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
-    }
-    setMensajeAdmin('Registro borrado.');
-    await cargarTodo();
+    } else await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: restHeaders });
+    setMensajeAdmin('Registro borrado.'); await cargarTodo();
   };
 
   const enviarResena = async (e: React.FormEvent) => {
@@ -1429,14 +1340,21 @@ export default function App() {
     setResenaAutor(''); setResenaTexto(''); setResenaEstrellas(5); setEstadoResena('¡Gracias por tu calificación!');
   };
 
+  const resumenVistasTexto = () =>
+    VISTAS_REMERA.map((v) => {
+      const capas = capasPorVista[v.id] || [];
+      if (!capas.length) return `  - ${v.label}: sin estampa`;
+      const detalle = capas.map((c) => `${c.titulo} (${c.anchoCm.toFixed(1)}×${c.altoCm.toFixed(1)}cm @ X:${c.posX}%,Y:${c.posY}%)`).join(', ');
+      return `  - ${v.label}: ${detalle}`;
+    }).join('\n');
+
   const textoResumenPedido = () =>
     [
-      'Hola MA LU! Pedido confirmado:',
-      `• Estampa: ${estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección'}`,
+      'Hola MA LU! Pedido confirmado (remera completa):',
       `• Estilo / Talle: ${varianteActual.estilo} ${varianteActual.talle} (torso ${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
       `• Color remera: ${colorActual.nombre}`,
-      `• Medida estampa: ${medidaResumen}`,
-      `• Encuadre: X=${posX}%, Y=${posY}%`,
+      `• Total capas: ${totalCapas}`,
+      resumenVistasTexto(),
       `• Total final: ${formatoARS(precioTotal)}`,
       clienteContacto.trim() ? `• Contacto: ${clienteContacto.trim()}` : '',
       notaPedido.trim() ? `• Nota: ${notaPedido.trim()}` : '',
@@ -1444,49 +1362,33 @@ export default function App() {
 
   const confirmarEnWebYMail = async () => {
     setEstadoPedido('Guardando pedido...');
+    const tituloResumen = totalCapas > 0 ? `Remera completa (${totalCapas} capas)` : 'Remera sin estampa';
     const payload = {
-      estampa_titulo: estampaPropiaUrl ? 'Subida por cliente' : estampaActual?.titulo || 'A elección',
-      grupo: grupoFiltro, subseccion: estampaActual?.subseccion || subseccionFiltro, color_remera: colorActual.nombre,
+      estampa_titulo: tituloResumen,
+      grupo: grupoFiltro,
+      subseccion: subseccionFiltro,
+      color_remera: colorActual.nombre,
       talle: `${varianteActual.estilo} ${varianteActual.talle} (${varianteActual.ancho_cm}×${varianteActual.largo_cm} cm)`,
-      medida_label: medidaResumen, encuadre_json: { posX, posY, anchoRealCm, altoRealCm, imagenVisor },
-      precio_total: precioTotal, cliente_contacto: clienteContacto.trim(), nota: notaPedido.trim(),
+      medida_label: `${areaTotalCm2.toFixed(0)} cm²`,
+      encuadre_json: { capasPorVista },
+      precio_total: precioTotal,
+      cliente_contacto: clienteContacto.trim(),
+      nota: notaPedido.trim(),
     };
     const res = await fetch(`${SUPABASE_URL}/rest/v1/pedidos`, { method: 'POST', headers: restHeaders, body: JSON.stringify(payload) });
     if (!res.ok) { setEstadoPedido('No se pudo guardar el pedido.'); return; }
     if (mailWebhookUrl.trim()) {
       try { await fetch(mailWebhookUrl.trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, resumen: textoResumenPedido() }) }); } catch {}
     }
-    setEstadoPedido('Pedido guardado en la web. Podés enviarlo también por WhatsApp.');
+    setEstadoPedido('Pedido completo guardado en la web. Podés descargar el PNG o enviarlo por WhatsApp.');
     await cargarTodo();
   };
 
   const renderRedesPortada = (interactiveAdmin: boolean) => {
     const containerStyle: React.CSSProperties =
       redesLayout === 'fila'
-        ? {
-            display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center',
-            gap: redesGap,
-            transform: `translate(${portada.redesX}px, ${portada.redesY}px)`,
-            cursor: interactiveAdmin && arrastrarPortada ? 'grab' : 'default',
-            padding: interactiveAdmin && arrastrarPortada ? 6 : 0,
-            border: interactiveAdmin && arrastrarPortada ? '2px dashed #fde047' : 'none',
-            borderRadius: 12,
-          }
-        : {
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center',
-            gap: redesGap,
-            transform: `translate(${portada.redesX}px, ${portada.redesY}px)`,
-            cursor: interactiveAdmin && arrastrarPortada ? 'grab' : 'default',
-            padding: interactiveAdmin && arrastrarPortada ? 6 : 0,
-            border: interactiveAdmin && arrastrarPortada ? '2px dashed #fde047' : 'none',
-            borderRadius: 12,
-          };
+        ? { display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', gap: redesGap, transform: `translate(${portada.redesX}px, ${portada.redesY}px)`, cursor: interactiveAdmin && arrastrarPortada ? 'grab' : 'default', padding: interactiveAdmin && arrastrarPortada ? 6 : 0, border: interactiveAdmin && arrastrarPortada ? '2px dashed #fde047' : 'none', borderRadius: 12 }
+        : { display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', gap: redesGap, transform: `translate(${portada.redesX}px, ${portada.redesY}px)`, cursor: interactiveAdmin && arrastrarPortada ? 'grab' : 'default', padding: interactiveAdmin && arrastrarPortada ? 6 : 0, border: interactiveAdmin && arrastrarPortada ? '2px dashed #fde047' : 'none', borderRadius: 12 };
 
     return (
       <div
@@ -1517,7 +1419,6 @@ export default function App() {
               <span>{red.label}</span>
             </>
           );
-
           if (interactiveAdmin) {
             return (
               <span
@@ -1534,12 +1435,7 @@ export default function App() {
               </span>
             );
           }
-
-          return (
-            <a key={red.id} href={red.url} target="_blank" rel="noreferrer" style={itemStyle}>
-              {content}
-            </a>
-          );
+          return <a key={red.id} href={red.url} target="_blank" rel="noreferrer" style={itemStyle}>{content}</a>;
         })}
       </div>
     );
@@ -1580,12 +1476,7 @@ export default function App() {
 
                   <header style={{ background: `linear-gradient(135deg, ${colorPortadaInicio} 0%, ${colorPortadaFin} 100%)`, color: '#fff', padding: '24px 16px', borderRadius: 14, overflow: 'hidden' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', textAlign: portada.alineacion }}>
-                      <img
-                        src={logoActualSrc}
-                        alt="Logo"
-                        onPointerDown={(e) => { if (!arrastrarPortada) return; e.currentTarget.setPointerCapture(e.pointerId); dragRef.current = { target: 'logo', startX: e.clientX, startY: e.clientY, origX: portada.logoX, origY: portada.logoY }; }}
-                        style={{ ...logoFormaStyle(logoFormaActual, '120px'), transform: `translate(${portada.logoX}px, ${portada.logoY}px)`, cursor: arrastrarPortada ? 'grab' : 'default', border: arrastrarPortada ? '2px dashed #fde047' : 'none' }}
-                      />
+                      <img src={logoActualSrc} alt="Logo" onPointerDown={(e) => { if (!arrastrarPortada) return; e.currentTarget.setPointerCapture(e.pointerId); dragRef.current = { target: 'logo', startX: e.clientX, startY: e.clientY, origX: portada.logoX, origY: portada.logoY }; }} style={{ ...logoFormaStyle(logoFormaActual, '120px'), transform: `translate(${portada.logoX}px, ${portada.logoY}px)`, cursor: arrastrarPortada ? 'grab' : 'default', border: arrastrarPortada ? '2px dashed #fde047' : 'none' }} />
                       <div style={{ fontWeight: 900, fontSize: 20, marginTop: 8 }}>{portada.titulo}</div>
                       <div style={{ marginTop: 10 }}>{renderRedesPortada(true)}</div>
                     </div>
@@ -1601,33 +1492,14 @@ export default function App() {
                         <label>Texto página<input type="color" value={colorTextoPagina} onChange={(e) => setPortada({ ...portada, colorTextoPagina: e.target.value })} style={{ width: '100%', height: 38, border: 'none', background: 'transparent' }} /></label>
                         <label>Color acento<input type="color" value={colorAcento} onChange={(e) => setPortada({ ...portada, colorAcento: e.target.value })} style={{ width: '100%', height: 38, border: 'none', background: 'transparent' }} /></label>
                       </div>
-
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                         <span style={{ fontSize: 12, fontWeight: 700 }}>Forma del logo principal:</span>
-                        {([
-                          ['circulo', 'Círculo'],
-                          ['redondeado', 'Redondeado'],
-                          ['cuadrado', 'Cuadrado'],
-                          ['original', 'Original'],
-                        ] as const).map(([f, lbl]) => (
-                          <button
-                            key={f}
-                            type="button"
-                            onClick={() => setPortada({ ...portada, logoForma: f })}
-                            style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: logoFormaActual === f ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
-                          >
-                            {lbl}
-                          </button>
+                        {([['circulo', 'Círculo'], ['redondeado', 'Redondeado'], ['cuadrado', 'Cuadrado'], ['original', 'Original']] as const).map(([f, lbl]) => (
+                          <button key={f} type="button" onClick={() => setPortada({ ...portada, logoForma: f })} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: logoFormaActual === f ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>{lbl}</button>
                         ))}
                       </div>
-
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <input
-                          value={portada.logoSrc || ''}
-                          onChange={(e) => setPortada({ ...portada, logoSrc: e.target.value })}
-                          placeholder="/logo-malu.png o URL del logo"
-                          style={{ ...inputDark, flex: 1, minWidth: 220 }}
-                        />
+                        <input value={portada.logoSrc || ''} onChange={(e) => setPortada({ ...portada, logoSrc: e.target.value })} placeholder="/logo-malu.png o URL del logo" style={{ ...inputDark, flex: 1, minWidth: 220 }} />
                         <label style={{ padding: '8px 12px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
                           Cambiar logo
                           <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'logo-malu'); if (url) setPortada({ ...portada, logoSrc: url }); } }} />
@@ -1639,161 +1511,12 @@ export default function App() {
                       <h2 style={{ margin: 0, fontSize: 17 }}>Textos y posición de la portada</h2>
                       <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título principal" style={inputDark} />
                       <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo / dirección" style={inputDark} />
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-                        <label style={{ fontSize: 12 }}>
-                          Imagen Dino grande (URL o subí abajo)
-                          <input value={portada.dinoGrandeSrc || ''} onChange={(e) => setPortada({ ...portada, dinoGrandeSrc: e.target.value })} placeholder="/dino-grande.png o URL" style={inputDark} />
-                        </label>
-                        <label style={{ fontSize: 12 }}>
-                          Imagen Dino chiquito (URL o subí abajo)
-                          <input value={portada.dinoChicoSrc || ''} onChange={(e) => setPortada({ ...portada, dinoChicoSrc: e.target.value })} placeholder="/dino-chico.png o URL" style={inputDark} />
-                        </label>
-                      </div>
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                        <label style={{ padding: '7px 12px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                          Subir Dino grande
-                          <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-grande'); if (url) setPortada({ ...portada, dinoGrandeSrc: url }); } }} />
-                        </label>
-                        <label style={{ padding: '7px 12px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                          Subir Dino chiquito
-                          <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'dino-chico'); if (url) setPortada({ ...portada, dinoChicoSrc: url }); } }} />
-                        </label>
-                      </div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 700 }}>Alineación:</span>
-                        {(['left', 'center', 'right'] as const).map((al) => (
-                          <button key={al} type="button" onClick={() => setPortada({ ...portada, alineacion: al })} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: portada.alineacion === al ? '#2563eb' : '#0f172a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
-                            {al === 'left' ? 'Izquierda' : al === 'center' ? 'Centro' : 'Derecha'}
-                          </button>
-                        ))}
-                      </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
                         <label>Logo X ({portada.logoX}px)<input type="range" min={-240} max={240} value={portada.logoX} onChange={(e) => setPortada({ ...portada, logoX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                         <label>Logo Y ({portada.logoY}px)<input type="range" min={-90} max={90} value={portada.logoY} onChange={(e) => setPortada({ ...portada, logoY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                         <label>Redes X ({portada.redesX}px)<input type="range" min={-240} max={240} value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                         <label>Redes Y ({portada.redesY}px)<input type="range" min={-90} max={90} value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                       </div>
-                    </div>
-
-                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <h2 style={{ margin: 0, fontSize: 17 }}>Diálogos de los dinosaurios (portada)</h2>
-                        <button
-                          type="button"
-                          onClick={() => setPortada({ ...portada, dialogosDino: PASOS_DINO_DEFAULT })}
-                          style={{ ...btnSecundario, padding: '6px 12px', fontSize: 12 }}
-                        >
-                          Restaurar diálogos por defecto
-                        </button>
-                      </div>
-                      {dialogosDino.map((paso, idx) => (
-                        <div key={idx} style={{ display: 'grid', gridTemplateColumns: '130px 115px 1fr 180px', gap: 8, alignItems: 'center', background: '#0f172a', padding: 10, borderRadius: 10 }}>
-                          <select
-                            value={paso.speaker}
-                            onChange={(e) => {
-                              const next = [...dialogosDino];
-                              next[idx] = { ...paso, speaker: e.target.value as 'grande' | 'chico' };
-                              setPortada({ ...portada, dialogosDino: next });
-                            }}
-                            style={inputDark}
-                          >
-                            <option value="grande">🦕 Dino grande</option>
-                            <option value="chico">🦖 Dino chiquito</option>
-                          </select>
-                          <select
-                            value={paso.voz}
-                            onChange={(e) => {
-                              const next = [...dialogosDino];
-                              next[idx] = { ...paso, voz: e.target.value as 'hombre' | 'chica' };
-                              setPortada({ ...portada, dialogosDino: next });
-                            }}
-                            style={inputDark}
-                          >
-                            <option value="hombre">Voz hombre</option>
-                            <option value="chica">Voz chica</option>
-                          </select>
-                          <input
-                            value={paso.texto}
-                            onChange={(e) => {
-                              const next = [...dialogosDino];
-                              next[idx] = { ...paso, texto: e.target.value };
-                              setPortada({ ...portada, dialogosDino: next });
-                            }}
-                            placeholder={`Turno ${idx + 1}`}
-                            style={inputDark}
-                          />
-                          <input
-                            value={paso.audioSrc || ''}
-                            onChange={(e) => {
-                              const next = [...dialogosDino];
-                              next[idx] = { ...paso, audioSrc: e.target.value };
-                              setPortada({ ...portada, dialogosDino: next });
-                            }}
-                            placeholder="Audio MP3 (opcional)"
-                            style={inputDark}
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        <h2 style={{ margin: 0, fontSize: 17 }}>Redes e íconos independientes (WhatsApp, IG, FB)</h2>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          {([
-                            ['columna', 'Columna'],
-                            ['fila', 'En línea'],
-                            ['libre', 'Libre (separados)'],
-                          ] as const).map(([mode, lbl]) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              onClick={() => setPortada({ ...portada, redesLayout: mode })}
-                              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: redesLayout === mode ? '#2563eb' : '#0f172a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
-                            >
-                              {lbl}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <label style={{ fontSize: 12 }}>
-                        Separación entre íconos ({redesGap}px)
-                        <input type="range" min={0} max={48} value={redesGap} onChange={(e) => setPortada({ ...portada, redesGap: Number(e.target.value) })} style={{ width: '100%' }} />
-                      </label>
-
-                      {portada.redes.map((red, idx) => (
-                        <div key={red.id} style={{ display: 'grid', gap: 8, background: '#0f172a', padding: 12, borderRadius: 10 }}>
-                          <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr auto 60px auto', gap: 8, alignItems: 'center' }}>
-                            <input value={red.icono} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, icono: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="💬 o URL" style={inputDark} />
-                            <input value={red.label} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, label: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Texto / teléfono" style={inputDark} />
-                            <input value={red.url} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, url: e.target.value }; setPortada({ ...portada, redes: next }); }} placeholder="Link" style={inputDark} />
-                            <label style={{ padding: '7px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                              Subir logo
-                              <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, `red-${red.id}`); if (url) { const next = [...portada.redes]; next[idx] = { ...red, icono: url }; setPortada({ ...portada, redes: next }); } } }} />
-                            </label>
-                            <input type="color" value={red.colorHex} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, colorHex: e.target.value }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%', height: 36, border: 'none', background: 'transparent' }} />
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <button type="button" onClick={() => moverRedOrden(idx, -1)} style={btnSecundario}>↑</button>
-                              <button type="button" onClick={() => moverRedOrden(idx, 1)} style={btnSecundario}>↓</button>
-                            </div>
-                          </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, fontSize: 11 }}>
-                            <label>
-                              {red.label} X ({red.x || 0}px)
-                              <input type="range" min={-220} max={220} value={red.x || 0} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, x: Number(e.target.value) }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%' }} />
-                            </label>
-                            <label>
-                              {red.label} Y ({red.y || 0}px)
-                              <input type="range" min={-140} max={140} value={red.y || 0} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, y: Number(e.target.value) }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%' }} />
-                            </label>
-                            <label>
-                              Tamaño ícono ({red.size || 42}px)
-                              <input type="range" min={28} max={72} value={red.size || 42} onChange={(e) => { const next = [...portada.redes]; next[idx] = { ...red, size: Number(e.target.value) }; setPortada({ ...portada, redes: next }); }} style={{ width: '100%' }} />
-                            </label>
-                          </div>
-                        </div>
-                      ))}
                     </div>
 
                     <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
@@ -1805,16 +1528,6 @@ export default function App() {
                       <button type="submit" disabled={subiendoFoto || guardando} style={btnVerde}>Guardar portada</button>
                     </div>
                   </form>
-
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Reseñas de clientes ({resenas.length})</h2>
-                    {resenas.map((r) => (
-                      <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: 12, borderRadius: 10 }}>
-                        <div><strong>{r.autor}</strong> · {'★'.repeat(r.estrellas)} — {r.comentario}</div>
-                        <button type="button" onClick={() => borrarRegistro('resenas_malu', r.id)} style={btnRojo}>Borrar</button>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
 
@@ -1826,44 +1539,27 @@ export default function App() {
                       <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *" required style={inputDark} />
                       <select value={categoria} onChange={(e) => setCategoria(e.target.value as Exclude<Categoria, 'Todos'>)} style={inputDark}>{CATEGORIAS_PROD.map((c) => <option key={c} value={c}>{c}</option>)}</select>
                       <input value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Precio" style={inputDark} />
-                      <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta 1 (ej. 100% ALGO.PEINADO)" style={inputDark} />
-                      <input value={badgeDescuento} onChange={(e) => setBadgeDescuento(e.target.value)} placeholder="Etiqueta 2 / Descuento (ej. -15% OFF)" style={inputDark} />
+                      <input value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="Etiqueta 1" style={inputDark} />
+                      <input value={badgeDescuento} onChange={(e) => setBadgeDescuento(e.target.value)} placeholder="Etiqueta 2 / Descuento" style={inputDark} />
                     </div>
                     <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} placeholder="Descripción" style={inputDark} />
                     <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'producto'); if (url) setImagenUrl(url); } }} />
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>{editProdId ? 'Guardar cambios' : 'Guardar producto'}</button>
-                      {editProdId && <button type="button" onClick={() => { setEditProdId(null); setNombre(''); setDescripcion(''); setPrecio(''); setBadge(''); setBadgeDescuento(''); setImagenUrl(''); }} style={btnSecundario}>Cancelar</button>}
-                    </div>
+                    <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>{editProdId ? 'Guardar cambios' : 'Guardar producto'}</button>
                   </form>
-
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {productos.map((p) => {
-                      const parsed = parsearBadges(p);
-                      return (
-                        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
-                          {p.imagen_url && <img src={p.imagen_url} alt={p.nombre} style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6 }} />}
-                          <div style={{ flex: 1 }}>
-                            <strong>{p.nombre || '(Sin nombre)'}</strong> · {p.categoria} · {p.precio || 'Sin precio'}
-                            {(parsed.principal || parsed.descuento) && (
-                              <span style={{ marginLeft: 8, fontSize: 11, color: '#fde047' }}>
-                                {[parsed.principal, parsed.descuento].filter(Boolean).join(' | ')}
-                              </span>
-                            )}
-                          </div>
-                          <button type="button" onClick={() => { setEditProdId(p.id); setNombre(p.nombre || ''); setCategoria(p.categoria); setDescripcion(p.descripcion || ''); setPrecio(p.precio || ''); setBadge(parsed.principal); setBadgeDescuento(parsed.descuento); setImagenUrl(p.imagen_url || ''); }} style={btnAzul}>Editar</button>
-                          <button type="button" onClick={() => borrarRegistro('productos', p.id)} style={btnRojo}>Borrar</button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {productos.map((p) => (
+                    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', padding: 10, borderRadius: 10 }}>
+                      <div style={{ flex: 1 }}><strong>{p.nombre}</strong> · {p.categoria} · {p.precio || 'Sin precio'}</div>
+                      <button type="button" onClick={() => { setEditProdId(p.id); setNombre(p.nombre); setCategoria(p.categoria); setDescripcion(p.descripcion); setPrecio(p.precio || ''); setImagenUrl(p.imagen_url || ''); }} style={btnAzul}>Editar</button>
+                      <button type="button" onClick={() => borrarRegistro('productos', p.id)} style={btnRojo}>Borrar</button>
+                    </div>
+                  ))}
                 </div>
               )}
 
               {adminTab === 'estampas' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <form onSubmit={guardarEstampa} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Subir estampa y elegir carpeta principal + subcarpeta</h2>
+                    <h2 style={{ margin: 0, fontSize: 17 }}>Subir estampa</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <input value={estTitulo} onChange={(e) => setEstTitulo(e.target.value)} placeholder="Título *" required style={inputDark} />
                       <select value={estGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setEstGrupo(g); setEstSubseccion(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={inputDark}>
@@ -1875,161 +1571,22 @@ export default function App() {
                     <input type="file" accept="image/*" disabled={subiendoFoto} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, 'estampa'); if (url) setEstImagenUrl(url); } }} />
                     <button type="submit" disabled={guardando || subiendoFoto} style={btnVerde}>Guardar estampa</button>
                   </form>
-
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Carpetas principales (editar nombre y seleccionar)</h2>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      {(['Semitono', 'Entera'] as const).map((g) => {
-                        const activa = carpetaGrupoActiva === g;
-                        const cantidad = subsecciones.filter((s) => s.grupo === g).length;
-                        return (
-                          <div key={g} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: activa ? '#2563eb' : '#0f172a', padding: '8px 12px', borderRadius: 12, border: activa ? '1px solid #93c5fd' : '1px solid #334155' }}>
-                            {grupoEditando === g ? (
-                              <>
-                                <input
-                                  value={grupoEditandoTexto}
-                                  onChange={(e) => setGrupoEditandoTexto(e.target.value)}
-                                  style={{ ...inputDark, width: 140, padding: '4px 8px', fontSize: 12 }}
-                                />
-                                <button type="button" disabled={guardando} onClick={() => guardarEtiquetaGrupoPrincipal(g, grupoEditandoTexto)} style={{ ...btnVerde, width: 'auto', padding: '4px 10px', fontSize: 12 }}>Guardar</button>
-                                <button type="button" onClick={() => setGrupoEditando(null)} style={{ ...btnSecundario, padding: '4px 8px', fontSize: 12 }}>✕</button>
-                              </>
-                            ) : (
-                              <>
-                                <button type="button" onClick={() => { setCarpetaGrupoActiva(g); setEstGrupo(g); const firstSub = subsecciones.find((s) => s.grupo === g)?.nombre; if (firstSub) setEstSubseccion(firstSub); }} style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 900, cursor: 'pointer', fontSize: 13 }}>
-                                  {etiquetasGrupos[g]} ({cantidad})
-                                </button>
-                                <button type="button" title="Editar nombre de carpeta principal" onClick={() => { setGrupoEditando(g); setGrupoEditandoTexto(etiquetasGrupos[g]); }} style={{ background: 'rgba(255,255,255,0.14)', border: 'none', color: '#fde047', borderRadius: 6, padding: '3px 7px', cursor: 'pointer', fontSize: 12, fontWeight: 800 }}>
-                                  ✏️ Editar
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div style={{ fontSize: 13, fontWeight: 800, color: '#93c5fd' }}>Subcarpetas dentro de {etiquetasGrupos[carpetaGrupoActiva]}:</div>
-                    <form onSubmit={crearCarpeta} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <input value={carpetaNombre} onChange={(e) => setCarpetaNombre(e.target.value)} placeholder={`Nueva subcarpeta en ${etiquetasGrupos[carpetaGrupoActiva]}`} style={{ ...inputDark, flex: 1, minWidth: 200 }} />
-                      <button type="submit" disabled={guardando} style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>+ Crear subcarpeta</button>
-                    </form>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {subsecciones.filter((s) => s.grupo === carpetaGrupoActiva).map((s) => (
-                        <div key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '6px 10px', borderRadius: 999, fontSize: 12 }}>
-                          {carpetaRenombrarId === s.id ? (
-                            <>
-                              <input value={carpetaRenombrarTexto} onChange={(e) => setCarpetaRenombrarTexto(e.target.value)} style={{ ...inputDark, width: 120, padding: '2px 6px', fontSize: 12 }} />
-                              <button type="button" onClick={() => renombrarCarpeta(s, carpetaRenombrarTexto)} style={{ ...btnVerde, width: 'auto', padding: '2px 8px', fontSize: 11 }}>OK</button>
-                            </>
-                          ) : (
-                            <>
-                              <strong>{s.nombre}</strong>
-                              <button type="button" onClick={() => { setCarpetaRenombrarId(s.id); setCarpetaRenombrarTexto(s.nombre); }} style={{ background: 'transparent', border: 'none', color: '#93c5fd', cursor: 'pointer' }}>✏️</button>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {seleccionEstampas.length > 0 && (
-                    <div style={{ background: '#1e3a8a', padding: 14, borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                      <strong>{seleccionEstampas.length} seleccionadas:</strong>
-                      <select value={destinoLoteGrupo} onChange={(e) => { const g = e.target.value as GrupoEstampa; setDestinoLoteGrupo(g); setDestinoLoteCarpeta(subsecciones.find((s) => s.grupo === g)?.nombre || 'Variado'); }} style={{ ...inputDark, width: 150 }}>
-                        <option value="Semitono">{etiquetasGrupos.Semitono}</option>
-                        <option value="Entera">{etiquetasGrupos.Entera}</option>
-                      </select>
-                      <select value={destinoLoteCarpeta} onChange={(e) => setDestinoLoteCarpeta(e.target.value)} style={{ ...inputDark, width: 170 }}>{subsecciones.filter((s) => s.grupo === destinoLoteGrupo).map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}</select>
-                      <button type="button" disabled={guardando} onClick={() => aplicarLote('mover')} style={{ ...btnVerde, width: 'auto', padding: '8px 14px' }}>Mover</button>
-                      <button type="button" disabled={guardando} onClick={() => aplicarLote('copiar')} style={{ ...btnAzul, padding: '8px 14px', fontWeight: 800 }}>Copiar</button>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {estampas.map((est) => {
-                      const subsDeEst = subsecciones.filter((s) => s.grupo === est.tipo);
-                      return (
-                        <div key={est.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#1e293b', padding: 10, borderRadius: 10 }}>
-                          <input type="checkbox" checked={seleccionEstampas.includes(est.id)} onChange={(e) => setSeleccionEstampas((prev) => (e.target.checked ? [...prev, est.id] : prev.filter((x) => x !== est.id)))} />
-                          {est.imagen_url && <img src={est.imagen_url} alt={est.titulo} style={{ width: 46, height: 46, objectFit: 'contain' }} />}
-                          <div style={{ flex: 1, minWidth: 160 }}><strong>{est.titulo}</strong> · {etiquetasGrupos[est.tipo]} / {est.subseccion}</div>
-                          <select
-                            disabled={guardando}
-                            value={est.tipo}
-                            onChange={(e) => {
-                              const nextGrupo = e.target.value as GrupoEstampa;
-                              const nextSubs = subsecciones.filter((s) => s.grupo === nextGrupo);
-                              const nextSub = nextSubs.some((s) => s.nombre === est.subseccion) ? est.subseccion : (nextSubs[0]?.nombre || 'Variado');
-                              moverEstampa(est.id, nextGrupo, nextSub);
-                            }}
-                            style={{ ...inputDark, width: 145, padding: '6px 8px', fontSize: 12 }}
-                          >
-                            <option value="Semitono">{etiquetasGrupos.Semitono}</option>
-                            <option value="Entera">{etiquetasGrupos.Entera}</option>
-                          </select>
-                          <select
-                            disabled={guardando}
-                            value={subsDeEst.some((s) => s.nombre === est.subseccion) ? est.subseccion : ''}
-                            onChange={(e) => { if (e.target.value) moverEstampa(est.id, est.tipo, e.target.value); }}
-                            style={{ ...inputDark, width: 165, padding: '6px 8px', fontSize: 12 }}
-                          >
-                            {!subsDeEst.some((s) => s.nombre === est.subseccion) && (
-                              <option value="">{est.subseccion} (sin carpeta)</option>
-                            )}
-                            {subsDeEst.map((s) => <option key={s.id} value={s.nombre}>{s.nombre}</option>)}
-                          </select>
-                          <button type="button" disabled={guardando} onClick={() => copiarEstampa(est, est.tipo, est.subseccion)} style={{ ...btnAzul, padding: '6px 10px', fontSize: 12 }}>Copiar</button>
-                          <button type="button" disabled={guardando} onClick={() => borrarRegistro('estampas', est.id)} style={btnRojo}>Borrar</button>
-                        </div>
-                      );
-                    })}
-                  </div>
                 </div>
               )}
 
               {adminTab === 'estilos' && (
-                <div style={{ display: 'grid', gap: 18 }}>
-                  <form onSubmit={guardarOAgregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>{editVarId ? 'Editando estilo / talle' : 'Estilos y talles'}</h2>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
-                      <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo" style={inputDark} />
-                      <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle" style={inputDark} />
-                      <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}><option value="clasico">Clásica</option><option value="oversize">Oversize</option><option value="mujer">Mujer</option><option value="baby">Baby tee</option><option value="nino">Niño</option></select>
-                      <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Torso cm" style={inputDark} />
-                      <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
-                      <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio $" style={inputDark} />
-                    </div>
-                    <button type="submit" style={btnVerde}>{editVarId ? 'Guardar cambios' : 'Agregar estilo / talle'}</button>
-                    {variantes.map((v) => (
-                      <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>
-                        <strong>{v.estilo} · {v.talle} ({v.ancho_cm}×{v.largo_cm}cm) · {formatoARS(v.precio_remera)}</strong>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" onClick={() => { setEditVarId(v.id); setVarEstilo(v.estilo); setVarTalle(v.talle); setVarSilueta(v.silueta); setVarAncho(String(v.ancho_cm)); setVarLargo(String(v.largo_cm)); setVarPrecio(String(v.precio_remera)); }} style={{ ...btnAzul, padding: '6px 10px' }}>✏️ Editar</button>
-                          <button type="button" onClick={() => guardarVariantes(variantes.filter((x) => x.id !== v.id))} style={btnRojo}>Quitar</button>
-                        </div>
-                      </div>
-                    ))}
-                  </form>
-
-                  <form onSubmit={async (e) => { e.preventDefault(); if (!colorNuevoNombre.trim()) return; const next = [...colores, { id: `col-${Date.now()}`, nombre: colorNuevoNombre.trim(), hex: colorNuevoHex }]; setColorNuevoNombre(''); await guardarColores(next); }} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>Colores de remera</h2>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <input value={colorNuevoNombre} onChange={(e) => setColorNuevoNombre(e.target.value)} placeholder="Nombre color" style={{ ...inputDark, flex: 1, minWidth: 160 }} />
-                      <input type="color" value={colorNuevoHex} onChange={(e) => setColorNuevoHex(e.target.value)} style={{ width: 48, height: 38, border: 'none', background: 'transparent' }} />
-                      <button type="submit" style={{ ...btnVerde, width: 'auto', padding: '10px 18px' }}>Agregar color</button>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {colores.map((c) => (
-                        <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0f172a', padding: '5px 10px', borderRadius: 999, fontSize: 12 }}>
-                          <span style={{ width: 14, height: 14, borderRadius: '50%', background: c.hex, border: '1px solid #94a3b8' }} />
-                          {c.nombre}
-                          <button type="button" onClick={() => guardarColores(colores.filter((x) => x.id !== c.id))} style={{ background: 'transparent', color: '#f87171', border: 'none', cursor: 'pointer', fontWeight: 900 }}>×</button>
-                        </span>
-                      ))}
-                    </div>
-                  </form>
-                </div>
+                <form onSubmit={guardarOAgregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                  <h2 style={{ margin: 0, fontSize: 17 }}>Estilos y talles</h2>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
+                    <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo" style={inputDark} />
+                    <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle" style={inputDark} />
+                    <select value={varSilueta} onChange={(e) => setVarSilueta(e.target.value as SiluetaBase)} style={inputDark}><option value="clasico">Clásica</option><option value="oversize">Oversize</option><option value="mujer">Mujer</option><option value="baby">Baby tee</option><option value="nino">Niño</option></select>
+                    <input type="number" value={varAncho} onChange={(e) => setVarAncho(e.target.value)} placeholder="Torso cm" style={inputDark} />
+                    <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
+                    <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio $" style={inputDark} />
+                  </div>
+                  <button type="submit" style={btnVerde}>{editVarId ? 'Guardar cambios' : 'Agregar estilo / talle'}</button>
+                </form>
               )}
 
               {adminTab === 'pedidos' && (
@@ -2049,18 +1606,9 @@ export default function App() {
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', background: colorFondoPagina, color: colorTextoPagina, minHeight: '100vh' }}>
       <style>{`
-        @keyframes dinoFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-7px); }
-        }
-        @keyframes dinoFloatAlt {
-          0%, 100% { transform: translateY(0px) rotate(-2deg); }
-          50% { transform: translateY(-5px) rotate(2deg); }
-        }
-        @keyframes bubblePop {
-          0% { opacity: 0.4; transform: scale(0.97); }
-          100% { opacity: 1; transform: scale(1); }
-        }
+        @keyframes dinoFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-7px); } }
+        @keyframes dinoFloatAlt { 0%, 100% { transform: translateY(0px) rotate(-2deg); } 50% { transform: translateY(-5px) rotate(2deg); } }
+        @keyframes bubblePop { 0% { opacity: 0.4; transform: scale(0.97); } 100% { opacity: 1; transform: scale(1); } }
       `}</style>
 
       <header style={{ background: `linear-gradient(135deg, ${colorPortadaInicio} 0%, ${colorPortadaFin} 100%)`, color: '#fff', padding: '28px 16px 34px' }}>
@@ -2072,7 +1620,6 @@ export default function App() {
               <p style={{ margin: '0 0 14px', fontSize: 13, color: '#dbeafe', fontWeight: 600 }}>{portada.subtitulo}</p>
               {renderRedesPortada(false)}
             </div>
-
             {videoPortadaUrl && (
               <div style={{ background: 'rgba(15,23,42,0.45)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 16, padding: 12 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#fde047', marginBottom: 8 }}>Trabajos realizados</div>
@@ -2114,47 +1661,17 @@ export default function App() {
                   const esLarga = (prod.descripcion || '').length > 130;
                   return (
                     <article key={prod.id} style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                      <button
-                        type="button"
-                        onClick={() => abrirModalProducto(prod)}
-                        title="Clic para ver con zoom"
-                        style={{ height: 210, width: '100%', padding: 0, border: 'none', background: '#f8fafc', display: 'grid', placeItems: 'center', position: 'relative', cursor: 'zoom-in' }}
-                      >
-                        {prod.imagen_url ? (
-                          <img src={prod.imagen_url} alt={prod.nombre} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                        ) : (
-                          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{prod.categoria}</span>
-                        )}
-                        <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', gap: 6, flexWrap: 'wrap', maxWidth: 'calc(100% - 20px)' }}>
-                          {badges.principal && (
-                            <span style={{ background: '#f97316', color: '#fff', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 999 }}>
-                              {badges.principal}
-                            </span>
-                          )}
-                          {badges.descuento && (
-                            <span style={{ background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 999 }}>
-                              {badges.descuento}
-                            </span>
-                          )}
+                      <button type="button" onClick={() => abrirModalProducto(prod)} style={{ height: 210, width: '100%', padding: 0, border: 'none', background: '#f8fafc', display: 'grid', placeItems: 'center', position: 'relative', cursor: 'zoom-in' }}>
+                        {prod.imagen_url ? <img src={prod.imagen_url} alt={prod.nombre} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{prod.categoria}</span>}
+                        <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {badges.principal && <span style={{ background: '#f97316', color: '#fff', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 999 }}>{badges.principal}</span>}
+                          {badges.descuento && <span style={{ background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 999 }}>{badges.descuento}</span>}
                         </div>
-                        <span style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(15,23,42,0.78)', color: '#fff', fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999 }}>
-                          🔍 Ver zoom
-                        </span>
                       </button>
                       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', flex: 1 }}>
                         <h2 style={{ margin: '0 0 6px', fontSize: 17 }}>{prod.nombre}</h2>
-                        <p style={{ margin: '0 0 8px', fontSize: 13, color: '#475569', flex: 1, whiteSpace: 'pre-line', display: expandida ? 'block' : '-webkit-box', WebkitLineClamp: expandida ? undefined : 4, WebkitBoxOrient: 'vertical', overflow: expandida ? 'visible' : 'hidden' }}>
-                          {prod.descripcion}
-                        </p>
-                        {esLarga && (
-                          <button
-                            type="button"
-                            onClick={() => setDescExpandidaIds((prev) => ({ ...prev, [prod.id]: !prev[prod.id] }))}
-                            style={{ alignSelf: 'flex-start', background: 'transparent', border: 'none', padding: '0 0 10px', color: colorAcento, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
-                          >
-                            {expandida ? 'Ver menos' : 'Ver descripción completa'}
-                          </button>
-                        )}
+                        <p style={{ margin: '0 0 8px', fontSize: 13, color: '#475569', flex: 1, whiteSpace: 'pre-line', display: expandida ? 'block' : '-webkit-box', WebkitLineClamp: expandida ? undefined : 4, WebkitBoxOrient: 'vertical', overflow: expandida ? 'visible' : 'hidden' }}>{prod.descripcion}</p>
+                        {esLarga && <button type="button" onClick={() => setDescExpandidaIds((prev) => ({ ...prev, [prod.id]: !prev[prod.id] }))} style={{ alignSelf: 'flex-start', background: 'transparent', border: 'none', padding: '0 0 10px', color: colorAcento, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{expandida ? 'Ver menos' : 'Ver descripción completa'}</button>}
                         {prod.precio && <div style={{ fontSize: 19, fontWeight: 900, color: colorAcento, marginBottom: 10 }}>{prod.precio}</div>}
                         <a href={waLink(`Hola MA LU! Consulto por ${prod.nombre}.`)} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', padding: 10, borderRadius: 10, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900, fontSize: 13 }}>Consultar por WhatsApp</a>
                       </div>
@@ -2175,7 +1692,7 @@ export default function App() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
                 {estampasFiltradas.map((est) => (
-                  <button key={est.id} type="button" onClick={() => { setEstampaPropiaUrl(''); setEstampaSelId(est.id); }} style={{ background: '#fff', border: !estampaPropiaUrl && est.id === estampaActual?.id ? `3px solid ${colorAcento}` : '1px solid #cbd5e1', borderRadius: 14, padding: 8, cursor: 'pointer', height: 148, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+                  <button key={est.id} type="button" onClick={() => agregarCapaEnVista(vistaActiva, est.titulo, est.imagen_url)} title="Agregar a la vista activa" style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 14, padding: 8, cursor: 'pointer', height: 148, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                     {est.imagen_url ? <img src={est.imagen_url} alt={est.titulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{est.titulo}</span>}
                   </button>
                 ))}
@@ -2184,16 +1701,46 @@ export default function App() {
 
             <aside style={{ background: '#fff', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: 18, padding: 20, boxShadow: '0 8px 24px rgba(15,23,42,0.08)', display: 'grid', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 19, color: colorAcento }}>Visor de remera</h2>
+                <h2 style={{ margin: 0, fontSize: 19, color: colorAcento }}>Visor de remera completa</h2>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <label style={{ padding: '6px 10px', borderRadius: 8, background: colorAcento, color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
-                    {estampaPropiaUrl ? 'Cambiar foto' : 'Subir mi estampa'}
-                    <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) setEstampaPropiaUrl(URL.createObjectURL(f)); e.currentTarget.value = ''; }} />
+                    + Subir imagen/foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) agregarCapaEnVista(vistaActiva, f.name.replace(/\.[^.]+$/, ''), URL.createObjectURL(f));
+                        e.currentTarget.value = '';
+                      }}
+                    />
                   </label>
-                  {imagenVisor && <button type="button" disabled={procesandoFondo} onClick={async () => { setProcesandoFondo(true); const limpia = await quitarFondoImagen(imagenVisor, toleranciaFondo); setEstampaPropiaUrl(limpia); setProcesandoFondo(false); }} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{procesandoFondo ? 'Borrando...' : 'Borrar fondo'}</button>}
-                  {estampaPropiaUrl && <button type="button" onClick={() => setEstampaPropiaUrl('')} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ef4444', background: '#fef2f2', color: '#dc2626', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>Quitar imagen</button>}
+                  {capaActiva && (
+                    <button type="button" disabled={procesandoFondo} onClick={aplicarQuitafondoCapaActiva} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>
+                      {procesandoFondo ? 'Borrando...' : 'Borrar fondo'}
+                    </button>
+                  )}
                   {guiaTallesUrl && <button type="button" onClick={() => setVerGuiaTalles((v) => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: `1px solid ${colorAcento}`, background: '#eff6ff', color: colorAcento, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{verGuiaTalles ? 'Ocultar guía' : 'Guía talles'}</button>}
                 </div>
+              </div>
+
+              {/* Pestañas de vista: Frente / Espalda / Manga izq. / Manga der. */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {VISTAS_REMERA.map((v) => {
+                  const cant = (capasPorVista[v.id] || []).length;
+                  const activa = vistaActiva === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setVistaActiva(v.id)}
+                      style={{ padding: '7px 11px', borderRadius: 9, border: `1px solid ${colorAcento}`, background: activa ? colorAcento : '#f8fafc', color: activa ? '#fff' : '#0f172a', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                    >
+                      {v.label}{cant > 0 ? ` (${cant})` : ''}
+                    </button>
+                  );
+                })}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', background: '#f8fafc', padding: '8px 10px', borderRadius: 10, border: '1px solid #e2e8f0' }}>
@@ -2201,54 +1748,31 @@ export default function App() {
                   <button type="button" onClick={() => setZoomVisor((z) => Math.max(1, Number((z - 0.25).toFixed(2))))} style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>-</button>
                   <span style={{ fontSize: 12, fontWeight: 800, minWidth: 68, textAlign: 'center' }}>Zoom {Math.round(zoomVisor * 100)}%</span>
                   <button type="button" onClick={() => setZoomVisor((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))} style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
-                  {zoomVisor > 1 && <button type="button" onClick={() => setZoomVisor(1)} style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>100%</button>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLupaActiva((v) => !v);
-                      setLupaPan({ x: 0, y: 0 });
-                    }}
-                    style={{ padding: '5px 11px', borderRadius: 8, border: `1px solid ${colorAcento}`, background: lupaActiva ? colorAcento : '#fff', color: lupaActiva ? '#fff' : colorAcento, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
-                  >
+                  <button type="button" onClick={() => { setLupaActiva((v) => !v); setLupaPan({ x: 0, y: 0 }); }} style={{ padding: '5px 11px', borderRadius: 8, border: `1px solid ${colorAcento}`, background: lupaActiva ? colorAcento : '#fff', color: lupaActiva ? '#fff' : colorAcento, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
                     🔍 {lupaActiva ? 'Lupa ON' : 'Lupa'}
                   </button>
-                  {lupaActiva && (
-                    <button
-                      type="button"
-                      onClick={() => { setLupaZoom(2.6); setLupaPan({ x: 0, y: 0 }); }}
-                      style={{ padding: '5px 8px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Reset
-                    </button>
-                  )}
                 </div>
               </div>
 
-              {imagenVisor && <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}><span>Tolerancia quitafondo: {toleranciaFondo}</span><input type="range" min={10} max={90} value={toleranciaFondo} onChange={(e) => setToleranciaFondo(Number(e.target.value))} style={{ flex: 1 }} /></div>}
+              {capaActiva && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                  <span>Tolerancia quitafondo: {toleranciaFondo}</span>
+                  <input type="range" min={10} max={90} value={toleranciaFondo} onChange={(e) => setToleranciaFondo(Number(e.target.value))} style={{ flex: 1 }} />
+                </div>
+              )}
               {verGuiaTalles && guiaTallesUrl && <img src={guiaTallesUrl} alt="Guía de talles" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, border: '1px solid #e2e8f0' }} />}
 
               <div
                 ref={visorRef}
-                onWheel={(e) => {
-                  if (!lupaActiva || !imagenVisor) return;
-                  e.preventDefault();
-                  setLupaZoom((z) => Math.max(1.2, Math.min(4.5, Number((z + (e.deltaY < 0 ? 0.35 : -0.35)).toFixed(2)))));
-                }}
                 onMouseMove={(e) => {
                   if (!lupaActiva || !visorRef.current) return;
                   const rect = visorRef.current.getBoundingClientRect();
-                  setLupaPos({
-                    x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
-                    y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
-                    visible: true,
-                  });
+                  setLupaPos({ x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)), visible: true });
                 }}
-                onMouseLeave={() => {
-                  if (!lupaDragRef.current) setLupaPos((prev) => ({ ...prev, visible: false }));
-                }}
-                style={{ minHeight: 420, borderRadius: 14, background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center', padding: '16px 14px 48px', cursor: lupaActiva ? 'grab' : 'default' }}
+                onMouseLeave={() => { if (!lupaDragRef.current) setLupaPos((prev) => ({ ...prev, visible: false })); }}
+                style={{ minHeight: 380, borderRadius: 14, background: 'radial-gradient(circle at 50% 35%, #f8fafc 0%, #cbd5e1 100%)', position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center', padding: '16px 14px 48px' }}
               >
                 <div style={{ width: `${remeraAnchoPx}px`, height: `${remeraLargoPx}px`, position: 'relative', transform: `scale(${zoomVisor})`, transformOrigin: 'center center', transition: 'width 0.12s ease, height 0.12s ease, transform 0.14s ease' }}>
                   {fotoEstiloActual ? (
@@ -2256,61 +1780,83 @@ export default function App() {
                       <img src={fotoEstiloActual} alt={varianteActual.estilo} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
                       <div style={{ position: 'absolute', inset: 0, backgroundColor: colorActual.hex, mixBlendMode: colorActual.hex.toLowerCase() === '#f8fafc' ? 'normal' : 'multiply', opacity: colorActual.hex.toLowerCase() === '#f8fafc' ? 0 : 0.88, pointerEvents: 'none', WebkitMaskImage: `url(${fotoEstiloActual})`, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskImage: `url(${fotoEstiloActual})`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' }} />
                     </div>
-                  ) : <SiluetaRemera silueta={varianteActual.silueta} colorHex={colorActual.hex} anchoCm={varianteActual.ancho_cm} largoCm={varianteActual.largo_cm} />}
-                  <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', transform: 'translateX(-50%)', width: `${torsoAnchoPx}px`, pointerEvents: 'none' }}>
-                    {imagenVisor && <img src={imagenVisor} alt="Estampa en remera" style={{ position: 'absolute', top: '50%', left: '50%', width: `${estampaAnchoPx}px`, height: `${estampaAltoPx}px`, objectFit: bloquearProporcion ? 'contain' : 'fill', transform: `translate(calc(-50% + ${offsetXPx.toFixed(1)}px), calc(-50% + ${offsetYPx.toFixed(1)}px))`, filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))' }} />}
+                  ) : (
+                    <SiluetaRemera vista={vistaActiva} silueta={varianteActual.silueta} colorHex={colorActual.hex} anchoCm={varianteActual.ancho_cm} largoCm={varianteActual.largo_cm} />
+                  )}
+
+                  <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', transform: 'translateX(-50%)', width: `${esManga ? remeraAnchoPx * 0.72 : torsoAnchoPx}px`, pointerEvents: 'none' }}>
+                    {capasVistaActual.map((capa) => {
+                      const estAnchoPx = Math.round(capa.anchoCm * pxPorCm);
+                      const estAltoPx = Math.round(capa.altoCm * pxPorCm);
+                      const offX = (capa.posX / 25) * Math.max(0, (torsoAnchoPx - estAnchoPx) * 0.48);
+                      const offY = (capa.posY / 25) * Math.max(0, (remeraLargoPx - estAltoPx) * 0.34);
+                      const esActiva = capaActiva?.id === capa.id;
+                      return (
+                        <img
+                          key={capa.id}
+                          src={capa.imagenUrl}
+                          alt={capa.titulo}
+                          style={{
+                            position: 'absolute',
+                            top: '50%',
+                            left: '50%',
+                            width: `${estAnchoPx}px`,
+                            height: `${estAltoPx}px`,
+                            objectFit: capa.bloquearProporcion ? 'contain' : 'fill',
+                            transform: `translate(calc(-50% + ${offX.toFixed(1)}px), calc(-50% + ${offY.toFixed(1)}px))`,
+                            outline: esActiva ? `2px dashed ${colorAcento}` : 'none',
+                            filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.2))',
+                          }}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
-                {lupaActiva && lupaPos.visible && imagenVisor && (
-                  <div
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      lupaDragRef.current = { startX: e.clientX, startY: e.clientY, origX: lupaPan.x, origY: lupaPan.y };
-                    }}
-                    style={{
-                      position: 'absolute',
-                      left: `calc(${lupaPos.x}% - 72px)`,
-                      top: `calc(${lupaPos.y}% - 72px)`,
-                      width: 144,
-                      height: 144,
-                      borderRadius: '50%',
-                      border: `3px solid ${colorAcento}`,
-                      boxShadow: '0 10px 25px rgba(15,23,42,0.35)',
-                      backgroundColor: '#fff',
-                      overflow: 'hidden',
-                      cursor: lupaDragRef.current ? 'grabbing' : 'grab',
-                    }}
-                  >
-                    <img
-                      src={imagenVisor}
-                      alt="Lupa ampliada"
-                      draggable={false}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'contain',
-                        transform: `translate(${lupaPan.x}px, ${lupaPan.y}px) scale(${lupaZoom})`,
-                        transformOrigin: `${lupaPos.x}% ${lupaPos.y}%`,
-                        pointerEvents: 'none',
-                      }}
-                    />
+
+                {lupaActiva && lupaPos.visible && capaActiva?.imagenUrl && (
+                  <div style={{ position: 'absolute', left: `calc(${lupaPos.x}% - 72px)`, top: `calc(${lupaPos.y}% - 72px)`, width: 144, height: 144, borderRadius: '50%', border: `3px solid ${colorAcento}`, boxShadow: '0 10px 25px rgba(15,23,42,0.35)', backgroundColor: '#fff', overflow: 'hidden', pointerEvents: 'none' }}>
+                    <img src={capaActiva.imagenUrl} alt="Lupa ampliada" style={{ width: '100%', height: '100%', objectFit: 'contain', transform: `translate(${lupaPan.x}px, ${lupaPan.y}px) scale(${lupaZoom})`, transformOrigin: `${lupaPos.x}% ${lupaPos.y}%` }} />
                   </div>
                 )}
-                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.88)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>Torso {varianteActual.estilo} {varianteActual.talle} ({varianteActual.ancho_cm}×{varianteActual.largo_cm}) · {medidaResumen}</div>
+
+                <div style={{ position: 'absolute', bottom: 8, right: 10, background: 'rgba(15,23,42,0.88)', color: '#fff', padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
+                  {VISTAS_REMERA.find((v) => v.id === vistaActiva)?.label} · {varianteActual.estilo} {varianteActual.talle} · {medidaResumen}
+                </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de estampa (sobre torso)</span>
-                <button type="button" onClick={() => { const next = !bloquearProporcion; setBloquearProporcion(next); if (next) setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, anchoRealCm * ratioImg)).toFixed(1))); }} style={{ padding: '4px 10px', borderRadius: 8, border: `1px solid ${colorAcento}`, background: bloquearProporcion ? colorAcento : '#fff', color: bloquearProporcion ? '#fff' : colorAcento, fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>{bloquearProporcion ? 'Proporción bloqueada' : 'Largo libre'}</button>
-              </div>
+              {/* Lista de capas de la vista actual */}
+              {capasVistaActual.length > 0 && (
+                <div style={{ display: 'grid', gap: 6, background: '#f8fafc', padding: 10, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#334155' }}>Capas en esta vista ({capasVistaActual.length})</div>
+                  {capasVistaActual.map((c, idx) => (
+                    <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, background: capaActiva?.id === c.id ? '#eff6ff' : '#fff', padding: '5px 8px', borderRadius: 8, border: capaActiva?.id === c.id ? `1px solid ${colorAcento}` : '1px solid #e2e8f0' }}>
+                      <button type="button" onClick={() => setCapaActivaPorVista((prev) => ({ ...prev, [vistaActiva]: c.id }))} style={{ flex: 1, textAlign: 'left', background: 'transparent', border: 'none', fontWeight: 800, cursor: 'pointer', color: '#0f172a' }}>
+                        #{idx + 1} {c.titulo}
+                      </button>
+                      <button type="button" onClick={() => moverCapaOrden(c.id, -1)} style={{ padding: '2px 6px', cursor: 'pointer' }}>↑</button>
+                      <button type="button" onClick={() => moverCapaOrden(c.id, 1)} style={{ padding: '2px 6px', cursor: 'pointer' }}>↓</button>
+                      <button type="button" onClick={() => eliminarCapa(c.id)} style={{ padding: '2px 6px', color: '#dc2626', cursor: 'pointer' }}>✕</button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
-                <label>Ancho ({anchoRealCm.toFixed(1)} cm)<input type="range" min={8} max={maxAnchoEstampaCm} step={0.5} value={anchoRealCm} onChange={(e) => { const v = Number(e.target.value); setAnchoEstampaCm(v); if (bloquearProporcion) setAltoEstampaCm(Number(Math.min(maxAltoEstampaCm, Math.max(8, v * ratioImg)).toFixed(1))); }} style={{ width: '100%' }} /></label>
-                <label>Largo ({altoRealCm.toFixed(1)} cm)<input type="range" min={8} max={maxAltoEstampaCm} step={0.5} value={altoRealCm} onChange={(e) => { const v = Number(e.target.value); setAltoEstampaCm(v); if (bloquearProporcion && ratioImg > 0) setAnchoEstampaCm(Number(Math.min(maxAnchoEstampaCm, Math.max(8, v / ratioImg)).toFixed(1))); }} style={{ width: '100%' }} /></label>
-                <label>Mover X ({posX}%)<input type="range" min={-25} max={25} value={posX} onChange={(e) => setPosX(Number(e.target.value))} style={{ width: '100%' }} /></label>
-                <label>Mover Y ({posY}%)<input type="range" min={-25} max={25} value={posY} onChange={(e) => setPosY(Number(e.target.value))} style={{ width: '100%' }} /></label>
-              </div>
+              {capaActiva && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>Medida de capa activa: {capaActiva.titulo}</span>
+                    <button type="button" onClick={() => { const next = !capaActiva.bloquearProporcion; actualizarCapaActiva({ bloquearProporcion: next }); }} style={{ padding: '4px 10px', borderRadius: 8, border: `1px solid ${colorAcento}`, background: capaActiva.bloquearProporcion ? colorAcento : '#fff', color: capaActiva.bloquearProporcion ? '#fff' : colorAcento, fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
+                      {capaActiva.bloquearProporcion ? 'Proporción bloqueada' : 'Largo libre'}
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
+                    <label>Ancho ({capaActiva.anchoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAnchoEstampaCm} step={0.5} value={capaActiva.anchoCm} onChange={(e) => { const v = Number(e.target.value); actualizarCapaActiva({ anchoCm: v, altoCm: capaActiva.bloquearProporcion ? Number(Math.min(maxAltoEstampaCm, Math.max(5, v * capaActiva.ratioImg)).toFixed(1)) : capaActiva.altoCm }); }} style={{ width: '100%' }} /></label>
+                    <label>Largo ({capaActiva.altoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAltoEstampaCm} step={0.5} value={capaActiva.altoCm} onChange={(e) => { const v = Number(e.target.value); actualizarCapaActiva({ altoCm: v }); }} style={{ width: '100%' }} /></label>
+                    <label>Mover X ({capaActiva.posX}%)<input type="range" min={-25} max={25} value={capaActiva.posX} onChange={(e) => actualizarCapaActiva({ posX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                    <label>Mover Y ({capaActiva.posY}%)<input type="range" min={-25} max={25} value={capaActiva.posY} onChange={(e) => actualizarCapaActiva({ posY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                  </div>
+                </>
+              )}
 
               <div>
                 <label style={labelLight}>Estilo de remera</label>
@@ -2339,6 +1885,10 @@ export default function App() {
                 <span style={{ fontSize: 23, fontWeight: 900, color: colorAcento }}>{formatoARS(precioTotal)}</span>
               </div>
               {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: colorAcento }}>{estadoPedido}</div>}
+
+              <button type="button" disabled={exportandoRemera} onClick={descargarRemeraCompleta} style={{ width: '100%', padding: 11, borderRadius: 12, border: `2px solid ${colorAcento}`, background: '#eff6ff', color: colorAcento, fontWeight: 900, cursor: 'pointer' }}>
+                {exportandoRemera ? 'Generando PNG completo...' : 'Descargar remera completa (4 vistas PNG)'}
+              </button>
               <button type="button" onClick={confirmarEnWebYMail} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: colorAcento, color: '#fff', fontWeight: 900, cursor: 'pointer' }}>Confirmar pedido en la web (y mail)</button>
               <a href={waLink(textoResumenPedido())} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', padding: 12, borderRadius: 12, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900 }}>Confirmar por WhatsApp</a>
             </aside>
@@ -2373,97 +1923,16 @@ export default function App() {
       </main>
 
       {productoModal && (
-        <div
-          onClick={() => setProductoModal(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2, 6, 23, 0.78)', zIndex: 999, display: 'grid', placeItems: 'center', padding: 16 }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ background: '#fff', color: '#0f172a', borderRadius: 18, maxWidth: 780, width: '100%', maxHeight: '90vh', overflow: 'auto', padding: 20, display: 'grid', gap: 14 }}
-          >
+        <div onClick={() => setProductoModal(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(2, 6, 23, 0.78)', zIndex: 999, display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', color: '#0f172a', borderRadius: 18, maxWidth: 780, width: '100%', maxHeight: '90vh', overflow: 'auto', padding: 20, display: 'grid', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: 20, color: colorAcento }}>{productoModal.nombre}</h2>
-                {(() => {
-                  const b = parsearBadges(productoModal);
-                  return (
-                    <>
-                      {b.principal && <span style={{ background: '#f97316', color: '#fff', fontSize: 11, fontWeight: 900, padding: '3px 9px', borderRadius: 999 }}>{b.principal}</span>}
-                      {b.descuento && <span style={{ background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 900, padding: '3px 9px', borderRadius: 999 }}>{b.descuento}</span>}
-                    </>
-                  );
-                })()}
-              </div>
+              <h2 style={{ margin: 0, fontSize: 20, color: colorAcento }}>{productoModal.nombre}</h2>
               <button type="button" onClick={() => setProductoModal(null)} style={{ border: 'none', background: '#0f172a', color: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 800, cursor: 'pointer' }}>Cerrar ✕</button>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: '#f8fafc', padding: '8px 12px', borderRadius: 10 }}>
-              <button type="button" onClick={() => setZoomProducto((z) => Math.max(1, Number((z - 0.35).toFixed(2))))} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>-</button>
-              <span style={{ fontSize: 12, fontWeight: 800 }}>Zoom {Math.round(zoomProducto * 100)}%</span>
-              <button type="button" onClick={() => setZoomProducto((z) => Math.min(3, Number((z + 0.35).toFixed(2))))} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
-              <button type="button" onClick={() => { setZoomProducto(1); setPanProducto({ x: 0, y: 0 }); }} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Restablecer</button>
-              <span style={{ fontSize: 11, color: '#64748b' }}>Clic para zoom · Usá las barras para recorrer toda la remera</span>
+            <div style={{ height: 390, background: '#f1f5f9', borderRadius: 14, overflow: 'auto', padding: 12 }}>
+              {productoModal.imagen_url && <img src={productoModal.imagen_url} alt={productoModal.nombre} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
             </div>
-
-            <div
-              onWheel={(e) => {
-                if (!e.ctrlKey && !e.shiftKey) return;
-                e.preventDefault();
-                setZoomProducto((z) => Math.max(1, Math.min(3, Number((z + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2)))));
-              }}
-              style={{
-                height: 390,
-                background: '#f1f5f9',
-                borderRadius: 14,
-                overflow: 'auto',
-                scrollbarGutter: 'stable',
-                padding: 12,
-                position: 'relative',
-              }}
-            >
-              {productoModal.imagen_url ? (
-                <div
-                  style={{
-                    width: zoomProducto > 1 ? `${Math.round(zoomProducto * 100)}%` : '100%',
-                    height: zoomProducto > 1 ? `${Math.round(zoomProducto * 100)}%` : '100%',
-                    minWidth: '100%',
-                    minHeight: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <img
-                    src={productoModal.imagen_url}
-                    alt={productoModal.nombre}
-                    draggable={false}
-                    onClick={() => setZoomProducto((z) => (z > 1 ? 1 : 2))}
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'contain',
-                      display: 'block',
-                      cursor: zoomProducto > 1 ? 'zoom-out' : 'zoom-in',
-                    }}
-                  />
-                </div>
-              ) : (
-                <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#64748b', fontWeight: 700 }}>
-                  {productoModal.categoria}
-                </div>
-              )}
-            </div>
-
-            <p style={{ margin: 0, fontSize: 14, color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
-              {productoModal.descripcion}
-            </p>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              {productoModal.precio && <span style={{ fontSize: 22, fontWeight: 900, color: colorAcento }}>{productoModal.precio}</span>}
-              <a href={waLink(`Hola MA LU! Consulto por ${productoModal.nombre}.`)} target="_blank" rel="noreferrer" style={{ padding: '11px 18px', borderRadius: 10, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900, fontSize: 14 }}>
-                Consultar por WhatsApp
-              </a>
-            </div>
+            <p style={{ margin: 0, fontSize: 14, color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{productoModal.descripcion}</p>
           </div>
         </div>
       )}
