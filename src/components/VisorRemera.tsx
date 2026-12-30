@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type VistaRemera = 'frente' | 'espalda' | 'manga-izq' | 'manga-der';
@@ -75,11 +74,17 @@ const limpiarClave = (txt: string) =>
 const cargarImagenCanvas = (src: string): Promise<HTMLImageElement | null> =>
   new Promise((resolve) => {
     if (!src) return resolve(null);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
+    const tryLoad = (useCors: boolean, onFail?: () => void) => {
+      const img = new Image();
+      if (useCors) img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => {
+        if (onFail) onFail();
+        else resolve(null);
+      };
+      img.src = src;
+    };
+    tryLoad(true, () => tryLoad(false));
   });
 
 const quitarFondoImagen = async (src: string, tolerancia: number): Promise<string> =>
@@ -126,6 +131,72 @@ const quitarFondoImagen = async (src: string, tolerancia: number): Promise<strin
     img.onerror = () => resolve(src);
     img.src = src;
   });
+
+const crearPathTorso = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vista: VistaRemera,
+  silueta: SiluetaBase
+) => {
+  const s = (nx: number, ny: number) => [x + nx * w, y + ny * h] as const;
+  const mangaExt = silueta === 'oversize' ? 0.055 : silueta === 'baby' ? 0.15 : 0.1;
+  const mangaYTop = 0.16;
+  const mangaYBot = 0.33;
+  const axilaY = 0.35;
+  const ruedoY = silueta === 'baby' ? 0.72 : 0.96;
+  const cintura = silueta === 'mujer' ? -0.028 : 0;
+
+  ctx.beginPath();
+  let p = s(0.394, 0.077);
+  ctx.moveTo(p[0], p[1]);
+  const cp = s(0.5, silueta === 'mujer' ? 0.19 : 0.158);
+  p = s(0.606, 0.077);
+  ctx.quadraticCurveTo(cp[0], cp[1], p[0], p[1]);
+  p = s(1 - mangaExt, mangaYTop);
+  ctx.lineTo(p[0], p[1]);
+  p = s(1 - Math.max(0.01, mangaExt - 0.06), mangaYBot);
+  ctx.lineTo(p[0], p[1]);
+  p = s(0.75, axilaY);
+  ctx.lineTo(p[0], p[1]);
+  p = s(0.75 + cintura, ruedoY);
+  ctx.lineTo(p[0], p[1]);
+  const cpR = s(0.5, ruedoY + 0.035);
+  p = s(0.25 - cintura, ruedoY);
+  ctx.quadraticCurveTo(cpR[0], cpR[1], p[0], p[1]);
+  p = s(0.25, axilaY);
+  ctx.lineTo(p[0], p[1]);
+  p = s(Math.max(0.01, mangaExt - 0.06), mangaYBot);
+  ctx.lineTo(p[0], p[1]);
+  p = s(mangaExt, mangaYTop);
+  ctx.lineTo(p[0], p[1]);
+  ctx.closePath();
+
+  if (vista === 'espalda') {
+    ctx.moveTo(x + 0.394 * w, y + 0.077 * h);
+    ctx.quadraticCurveTo(x + 0.5 * w, y + 0.133 * h, x + 0.606 * w, y + 0.077 * h);
+  }
+};
+
+const crearPathManga = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  flip: boolean
+) => {
+  const sx = (nx: number) => (flip ? x + (1 - nx) * w : x + nx * w);
+  const sy = (ny: number) => y + ny * h;
+  ctx.beginPath();
+  ctx.moveTo(sx(0.185), sy(0.218));
+  ctx.lineTo(sx(0.808), sy(0.145));
+  ctx.lineTo(sx(0.854), sy(0.809));
+  ctx.lineTo(sx(0.138), sy(0.745));
+  ctx.closePath();
+};
 
 function SiluetaRemera({
   vista,
@@ -383,64 +454,137 @@ export default function VisorRemera({
   };
 
   const renderizarVistaCanvas = async (vista: VistaRemera): Promise<string> => {
+    const size = 640;
+    const footerH = 44;
+    const areaH = size - footerH;
     const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 640;
+    canvas.width = size;
+    canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(0, 0, 640, 640);
+    // Fondo neutro igual al visor (nunca teñido del color de la remera)
+    const bgGrad = ctx.createRadialGradient(size * 0.5, areaH * 0.35, 20, size * 0.5, areaH * 0.5, size * 0.72);
+    bgGrad.addColorStop(0, '#f8fafc');
+    bgGrad.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, size, size);
 
-    const esMangaCanvas = vista === 'manga-izq' || vista === 'manga-der';
+    const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
+    const silueta = varianteActual?.silueta || 'clasico';
+    const hex = colorActual?.hex || '#111827';
+    const esBlanco = hex.toLowerCase() === '#f8fafc' || hex.toLowerCase() === '#ffffff';
+    const factorMangaVista = silueta === 'oversize' ? 1.66 : 1.54;
+
+    const pxPorCmVista = Math.max(
+      1.5,
+      Math.min(
+        (size - 48) / (torsoAnchoCm * factorMangaVista),
+        (areaH - 36) / torsoLargoCm
+      )
+    );
+    const torsoAnchoVistaPx = Math.round(torsoAnchoCm * pxPorCmVista);
+    const remeraAnchoVistaPx = esMangaVista ? Math.min(340, size - 110) : Math.round(torsoAnchoVistaPx * factorMangaVista);
+    const remeraLargoVistaPx = esMangaVista ? Math.round(250 * (pxPorCmVista / Math.max(1.5, pxPorCm))) : Math.round(torsoLargoCm * pxPorCmVista);
+
+    const remX = (size - remeraAnchoVistaPx) / 2;
+    const remY = (areaH - remeraLargoVistaPx) / 2;
+
     const fotoBase = fotosEstilos[varianteActual?.estilo || '']?.[vista] || '';
     const imgBase = fotoBase ? await cargarImagenCanvas(fotoBase) : null;
-    const hex = colorActual?.hex || '#111827';
 
     if (imgBase) {
-      const pad = 36;
-      const scale = Math.min((640 - pad * 2) / imgBase.width, (640 - pad * 2 - 36) / imgBase.height);
+      const scale = Math.min(remeraAnchoVistaPx / imgBase.width, remeraLargoVistaPx / imgBase.height);
       const dw = imgBase.width * scale;
       const dh = imgBase.height * scale;
-      const dx = (640 - dw) / 2;
-      const dy = (640 - 36 - dh) / 2;
-      ctx.drawImage(imgBase, dx, dy, dw, dh);
-      if (hex.toLowerCase() !== '#f8fafc') {
-        ctx.save();
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.globalAlpha = 0.72;
-        ctx.fillStyle = hex;
-        ctx.fillRect(dx, dy, dw, dh);
-        ctx.restore();
+      const dx = remX + (remeraAnchoVistaPx - dw) / 2;
+      const dy = remY + (remeraLargoVistaPx - dh) / 2;
+
+      const prendaCanvas = document.createElement('canvas');
+      prendaCanvas.width = size;
+      prendaCanvas.height = areaH;
+      const pctx = prendaCanvas.getContext('2d');
+      if (pctx) {
+        pctx.drawImage(imgBase, dx, dy, dw, dh);
+        if (!esBlanco) {
+          const tintCanvas = document.createElement('canvas');
+          tintCanvas.width = size;
+          tintCanvas.height = areaH;
+          const tctx = tintCanvas.getContext('2d');
+          if (tctx) {
+            tctx.fillStyle = hex;
+            tctx.fillRect(dx, dy, dw, dh);
+            tctx.globalCompositeOperation = 'destination-in';
+            tctx.drawImage(imgBase, dx, dy, dw, dh);
+
+            pctx.globalCompositeOperation = 'multiply';
+            pctx.globalAlpha = 0.88;
+            pctx.drawImage(tintCanvas, 0, 0);
+            pctx.globalAlpha = 1;
+            pctx.globalCompositeOperation = 'source-over';
+          }
+        }
+        ctx.drawImage(prendaCanvas, 0, 0);
+      } else {
+        ctx.drawImage(imgBase, dx, dy, dw, dh);
       }
     } else {
+      ctx.save();
+      if (esMangaVista) {
+        crearPathManga(ctx, remX, remY, remeraAnchoVistaPx, remeraLargoVistaPx, vista === 'manga-der');
+      } else {
+        crearPathTorso(ctx, remX, remY, remeraAnchoVistaPx, remeraLargoVistaPx, vista, silueta);
+      }
       ctx.fillStyle = hex;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      if (esMangaCanvas) ctx.roundRect(90, 90, 460, 460, 28);
-      else ctx.roundRect(130, 55, 380, 515, 36);
       ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = esBlanco ? '#64748b' : 'rgba(15,23,42,0.48)';
       ctx.stroke();
+      ctx.restore();
     }
+
+    // Área útil idéntica a la del visor y recortada para no desbordar la manga
+    const clipW = esMangaVista ? remeraAnchoVistaPx * 0.72 : torsoAnchoVistaPx;
+    const clipX = size / 2 - clipW / 2;
+    const clipY = remY;
+    const clipH = remeraLargoVistaPx;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipX, clipY, clipW, clipH);
+    ctx.clip();
 
     for (const capa of capasPorVista[vista] || []) {
       const img = await cargarImagenCanvas(capa.imagenUrl);
       if (!img) continue;
-      const escala = esMangaCanvas ? 14 : 11;
-      const w = Math.min(460, Math.max(60, capa.anchoCm * escala));
-      const h = Math.min(460, Math.max(60, capa.altoCm * escala));
-      const dx = (capa.posX / 25) * 102;
-      const dy = (capa.posY / 25) * 90;
-      ctx.drawImage(img, 320 - w / 2 + dx, 320 - h / 2 + dy, w, h);
+      const estW = Math.max(8, capa.anchoCm * pxPorCmVista);
+      const estH = Math.max(8, capa.altoCm * pxPorCmVista);
+      const offX = (capa.posX / 25) * Math.max(0, (torsoAnchoVistaPx - estW) * 0.48);
+      const offY = (capa.posY / 25) * Math.max(0, (remeraLargoVistaPx - estH) * 0.34);
+
+      const drawX = size / 2 + offX - estW / 2;
+      const drawY = remY + remeraLargoVistaPx / 2 + offY - estH / 2;
+
+      if (capa.bloquearProporcion) {
+        const imgRatio = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
+        const boxRatio = estH / estW;
+        let rw = estW;
+        let rh = estH;
+        if (imgRatio > boxRatio) rw = estH / imgRatio;
+        else rh = estW * imgRatio;
+        ctx.drawImage(img, drawX + (estW - rw) / 2, drawY + (estH - rh) / 2, rw, rh);
+      } else {
+        ctx.drawImage(img, drawX, drawY, estW, estH);
+      }
     }
+    ctx.restore();
 
     const labelVista = VISTAS_REMERA.find((v) => v.id === vista)?.label || vista;
-    ctx.fillStyle = 'rgba(15,23,42,0.88)';
-    ctx.fillRect(16, 594, 360, 30);
+    ctx.fillStyle = 'rgba(15,23,42,0.9)';
+    ctx.fillRect(14, size - footerH + 6, 360, 32);
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.fillText(`${labelVista} · ${(capasPorVista[vista] || []).length} capa(s)`, 28, 615);
+    ctx.fillText(`${labelVista} · ${(capasPorVista[vista] || []).length} capa(s)`, 26, size - footerH + 28);
     return canvas.toDataURL('image/png');
   };
 
