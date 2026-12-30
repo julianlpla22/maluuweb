@@ -676,7 +676,6 @@ export default function App() {
   const [cargando, setCargando] = useState(true);
 
   const [productoModal, setProductoModal] = useState<Producto | null>(null);
-  const [zoomProducto, setZoomProducto] = useState(1);
   const [, setPanProducto] = useState({ x: 0, y: 0 });
   const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [descExpandidaIds, setDescExpandidaIds] = useState<Record<string, boolean>>({});
@@ -689,7 +688,7 @@ export default function App() {
   const [resenaTexto, setResenaTexto] = useState('');
   const [estadoResena, setEstadoResena] = useState('');
 
-  // --- Estado multivista + multicapa del visor (conserva quitafondo y controles) ---
+  // --- Estado multivista + multicapa del visor ---
   const [vistaActiva, setVistaActiva] = useState<VistaRemera>('frente');
   const [capasPorVista, setCapasPorVista] = useState<Record<VistaRemera, CapaEstampa[]>>({
     frente: [],
@@ -716,7 +715,7 @@ export default function App() {
 
   const [zoomVisor, setZoomVisor] = useState(1);
   const [lupaActiva, setLupaActiva] = useState(false);
-  const [lupaZoom, setLupaZoom] = useState(2.6);
+  const [lupaZoom] = useState(2.6);
   const [lupaPan, setLupaPan] = useState({ x: 0, y: 0 });
   const [lupaPos, setLupaPos] = useState({ x: 50, y: 50, visible: false });
   const lupaDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
@@ -750,15 +749,6 @@ export default function App() {
   const [estGrupo, setEstGrupo] = useState<GrupoEstampa>('Semitono');
   const [estSubseccion, setEstSubseccion] = useState('Remera negra');
   const [estImagenUrl, setEstImagenUrl] = useState('');
-  const [carpetaGrupoActiva, setCarpetaGrupoActiva] = useState<GrupoEstampa>('Semitono');
-  const [grupoEditando, setGrupoEditando] = useState<GrupoEstampa | null>(null);
-  const [grupoEditandoTexto, setGrupoEditandoTexto] = useState('');
-  const [carpetaNombre, setCarpetaNombre] = useState('');
-  const [carpetaRenombrarId, setCarpetaRenombrarId] = useState<string | null>(null);
-  const [carpetaRenombrarTexto, setCarpetaRenombrarTexto] = useState('');
-  const [seleccionEstampas, setSeleccionEstampas] = useState<string[]>([]);
-  const [destinoLoteGrupo, setDestinoLoteGrupo] = useState<GrupoEstampa>('Semitono');
-  const [destinoLoteCarpeta, setDestinoLoteCarpeta] = useState('Futbolistas');
 
   const [editVarId, setEditVarId] = useState<string | null>(null);
   const [varEstilo, setVarEstilo] = useState('Oversize');
@@ -768,8 +758,6 @@ export default function App() {
   const [varLargo, setVarLargo] = useState('73');
   const [varPrecio, setVarPrecio] = useState('18000');
 
-  const [colorNuevoNombre, setColorNuevoNombre] = useState('');
-  const [colorNuevoHex, setColorNuevoHex] = useState('#f59e0b');
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensajeAdmin, setMensajeAdmin] = useState('');
@@ -1043,7 +1031,6 @@ export default function App() {
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(0, 0, anchoCanvas, altoCanvas);
 
-    // Silueta base
     const esMangaCanvas = vista === 'manga-izq' || vista === 'manga-der';
     const isLight = colorActual.hex.toLowerCase() === '#f8fafc' || colorActual.hex.toLowerCase() === '#ffffff';
     ctx.fillStyle = colorActual.hex;
@@ -1070,7 +1057,7 @@ export default function App() {
       const w = Math.min(anchoCanvas * 0.72, Math.max(60, capa.anchoCm * escala));
       const h = Math.min(altoCanvas * 0.72, Math.max(60, capa.altoCm * escala));
       const dx = (capa.posX / 25) * (anchoCanvas * 0.16);
-      const dy = (capa.posY / 25) * (altoCanvas * 0.14);
+      const dy = (capa.posY / 25) * (anchoCanvas * 0.14);
       const x = anchoCanvas / 2 - w / 2 + dx;
       const y = altoCanvas / 2 - h / 2 + dy;
       ctx.drawImage(img, x, y, w, h);
@@ -1094,7 +1081,6 @@ export default function App() {
         vistasData.push({ vista: v.id, label: v.label, dataUrl });
       }
 
-      // Collage 2x2 completo
       const collage = document.createElement('canvas');
       collage.width = 1320;
       collage.height = 1360;
@@ -1141,7 +1127,7 @@ export default function App() {
   const redesLayout: LayoutRedes = portada.redesLayout || 'columna';
   const redesGap = portada.redesGap ?? 10;
 
-  const abrirModalProducto = (prod: Producto) => { setProductoModal(prod); setZoomProducto(1); setPanProducto({ x: 0, y: 0 }); };
+  const abrirModalProducto = (prod: Producto) => { setProductoModal(prod); setPanProducto({ x: 0, y: 0 }); };
 
   const subirArchivoBucket = async (file: File, prefijo: string): Promise<string | null> => {
     setSubiendoFoto(true); setMensajeAdmin('Subiendo archivo...');
@@ -1183,26 +1169,7 @@ export default function App() {
     } finally { setGuardando(false); }
   };
 
-  const guardarEtiquetaGrupoPrincipal = async (grupo: GrupoEstampa, nuevoNombre: string) => {
-    const limpio = nuevoNombre.trim();
-    if (!limpio) return;
-    const nextPortada: ConfigPortada = { ...portada, etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}), [grupo]: limpio } };
-    setPortada(nextPortada);
-    setGrupoEditando(null);
-    await guardarPortadaCompleta(undefined, nextPortada);
-  };
-
-  const moverRedOrden = (idx: number, dir: -1 | 1) => {
-    const nextIdx = idx + dir;
-    if (nextIdx < 0 || nextIdx >= portada.redes.length) return;
-    const copy = [...portada.redes];
-    const [item] = copy.splice(idx, 1);
-    copy.splice(nextIdx, 0, item);
-    setPortada({ ...portada, redes: copy });
-  };
-
   const guardarVariantes = async (lista: VarianteRemera[]) => { setVariantes(lista); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ variantes_json: lista }) }); setMensajeAdmin('Estilos y talles guardados.'); };
-  const guardarColores = async (lista: ColorRemera[]) => { setColores(lista); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ colores_json: lista }) }); setMensajeAdmin('Colores guardados.'); };
   const guardarFotosEstilos = async (mapa: Record<string, string>) => { setFotosEstilos(mapa); await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }) }); setMensajeAdmin('Foto de remera guardada.'); };
 
   const guardarOAgregarVariante = async (e: React.FormEvent) => {
@@ -1245,80 +1212,6 @@ export default function App() {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ titulo: estTitulo.trim(), tipo: estGrupo, subseccion: estSubseccion, precio_base: 0, imagen_url: estImagenUrl.trim() }) });
     setGuardando(false);
     if (res.ok) { setEstTitulo(''); setEstImagenUrl(''); setMensajeAdmin('Estampa guardada.'); await cargarTodo(); }
-  };
-
-  const crearCarpeta = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const limpio = carpetaNombre.trim();
-    if (!limpio) return;
-    setGuardando(true);
-    try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ grupo: carpetaGrupoActiva, nombre: limpio }) });
-      if (!res.ok) { setMensajeAdmin(`Error al crear subcarpeta (${res.status}): ${resumirErrorHttp(res.status, await res.text())}`); return; }
-      setCarpetaNombre(''); setEstGrupo(carpetaGrupoActiva); setEstSubseccion(limpio);
-      setMensajeAdmin(`Subcarpeta "${limpio}" creada en ${etiquetasGrupos[carpetaGrupoActiva]}.`);
-      await cargarTodo();
-    } finally { setGuardando(false); }
-  };
-
-  const renombrarCarpeta = async (sub: SubseccionEstampa, nuevoNombre: string) => {
-    const limpio = nuevoNombre.trim();
-    if (!limpio || limpio === sub.nombre) return;
-    setGuardando(true);
-    try {
-      const rSub = await fetch(`${SUPABASE_URL}/rest/v1/subsecciones_estampas?id=eq.${encodeURIComponent(sub.id)}`, { method: 'PATCH', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ nombre: limpio }) });
-      if (!rSub.ok) { setMensajeAdmin(`Error al renombrar subcarpeta (${rSub.status}): ${resumirErrorHttp(rSub.status, await rSub.text())}`); return; }
-      await fetch(`${SUPABASE_URL}/rest/v1/estampas?tipo=eq.${encodeURIComponent(sub.grupo)}&subseccion=eq.${encodeURIComponent(sub.nombre)}`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ subseccion: limpio }) });
-      setCarpetaRenombrarId(null); setMensajeAdmin('Subcarpeta renombrada.'); await cargarTodo();
-    } finally { setGuardando(false); }
-  };
-
-  const moverEstampaRequest = async (id: string, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ tipo, subseccion }) });
-    const raw = await res.text();
-    if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, raw) };
-    let rows: unknown[] = [];
-    try { rows = raw ? JSON.parse(raw) : []; } catch { rows = []; }
-    if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: 'No se actualizó ninguna fila (revisá RLS/UPDATE en public.estampas).' };
-    return { ok: true };
-  };
-
-  const moverEstampa = async (id: string, tipo: GrupoEstampa, subseccion: string) => {
-    setGuardando(true);
-    try {
-      const res = await moverEstampaRequest(id, tipo, subseccion);
-      if (!res.ok) { setMensajeAdmin(`No se pudo mover: ${res.error}`); return; }
-      setEstampas((prev) => prev.map((e) => (e.id === id ? { ...e, tipo, subseccion } : e)));
-      setMensajeAdmin(`Movida a ${etiquetasGrupos[tipo]} / ${subseccion}.`); await cargarTodo();
-    } finally { setGuardando(false); }
-  };
-
-  const copiarEstampaRequest = async (est: Estampa, tipo: GrupoEstampa, subseccion: string): Promise<{ ok: boolean; error?: string }> => {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/estampas`, { method: 'POST', headers: { ...restHeaders, Prefer: 'return=representation' }, body: JSON.stringify({ titulo: est.titulo, tipo, subseccion, precio_base: est.precio_base || 0, imagen_url: est.imagen_url }) });
-    if (!res.ok) return { ok: false, error: resumirErrorHttp(res.status, await res.text()) };
-    return { ok: true };
-  };
-
-  const copiarEstampa = async (est: Estampa, tipo: GrupoEstampa, subseccion: string) => {
-    setGuardando(true);
-    try {
-      const res = await copiarEstampaRequest(est, tipo, subseccion);
-      if (!res.ok) { setMensajeAdmin(`No se pudo copiar: ${res.error}`); return; }
-      setMensajeAdmin(`Copiada a ${etiquetasGrupos[tipo]} / ${subseccion}.`); await cargarTodo();
-    } finally { setGuardando(false); }
-  };
-
-  const aplicarLote = async (modo: 'mover' | 'copiar') => {
-    const elegidas = estampas.filter((e) => seleccionEstampas.includes(e.id));
-    if (!elegidas.length) return;
-    setGuardando(true);
-    try {
-      const results = await Promise.all(elegidas.map((e) => (modo === 'mover' ? moverEstampaRequest(e.id, destinoLoteGrupo, destinoLoteCarpeta) : copiarEstampaRequest(e, destinoLoteGrupo, destinoLoteCarpeta))));
-      const fallos = results.filter((r) => !r.ok);
-      if (fallos.length > 0) setMensajeAdmin(`Se completaron ${results.length - fallos.length}/${results.length}. Error: ${fallos[0].error}`);
-      else setMensajeAdmin(`${elegidas.length} estampas ${modo === 'mover' ? 'movidas' : 'copiadas'} a ${etiquetasGrupos[destinoLoteGrupo]} / ${destinoLoteCarpeta}.`);
-      setSeleccionEstampas([]); await cargarTodo();
-    } finally { setGuardando(false); }
   };
 
   const borrarRegistro = async (tabla: string, id: string) => {
@@ -1725,7 +1618,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Pestañas de vista: Frente / Espalda / Manga izq. / Manga der. */}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {VISTAS_REMERA.map((v) => {
                   const cant = (capasPorVista[v.id] || []).length;
@@ -1824,7 +1716,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lista de capas de la vista actual */}
               {capasVistaActual.length > 0 && (
                 <div style={{ display: 'grid', gap: 6, background: '#f8fafc', padding: 10, borderRadius: 10, border: '1px solid #e2e8f0' }}>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#334155' }}>Capas en esta vista ({capasVistaActual.length})</div>
