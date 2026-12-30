@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import VisorRemera, {
   type ColorRemeraVisor,
@@ -168,7 +169,7 @@ const PORTADA_DEFAULT: ConfigPortada = {
 const normalizarDialogosDino = (raw: unknown): PasoDino[] => {
   if (!Array.isArray(raw) || raw.length === 0) return PASOS_DINO_DEFAULT;
   return PASOS_DINO_DEFAULT.map((def, idx) => {
-    const item = raw[idx] || {};
+    const item = (raw[idx] || {}) as Partial<PasoDino>;
     return {
       speaker: item.speaker === 'chico' ? 'chico' : item.speaker === 'grande' ? 'grande' : def.speaker,
       texto: typeof item.texto === 'string' && item.texto.trim() ? item.texto : def.texto,
@@ -183,40 +184,44 @@ const normalizarRedes = (raw: unknown): RedPortada[] => {
   if (!Array.isArray(raw) || raw.length === 0) return base;
   return raw.map((item, idx) => {
     const fallback = base[idx] || base[0];
+    const r = (item || {}) as Partial<RedPortada>;
     return {
-      id: item?.id === 'ig' || item?.id === 'fb' || item?.id === 'wa' ? item.id : fallback.id,
-      label: typeof item?.label === 'string' ? item.label : fallback.label,
-      url: typeof item?.url === 'string' ? item.url : fallback.url,
-      icono: typeof item?.icono === 'string' ? item.icono : fallback.icono,
-      colorHex: typeof item?.colorHex === 'string' ? item.colorHex : fallback.colorHex,
-      x: typeof item?.x === 'number' ? item.x : 0,
-      y: typeof item?.y === 'number' ? item.y : 0,
-      size: typeof item?.size === 'number' ? Math.max(28, Math.min(72, item.size)) : 42,
+      id: r.id === 'ig' || r.id === 'fb' || r.id === 'wa' ? r.id : fallback.id,
+      label: typeof r.label === 'string' ? r.label : fallback.label,
+      url: typeof r.url === 'string' ? r.url : fallback.url,
+      icono: typeof r.icono === 'string' ? r.icono : fallback.icono,
+      colorHex: typeof r.colorHex === 'string' ? r.colorHex : fallback.colorHex,
+      x: typeof r.x === 'number' ? r.x : 0,
+      y: typeof r.y === 'number' ? r.y : 0,
+      size: typeof r.size === 'number' ? Math.max(28, Math.min(72, r.size)) : 42,
     };
   });
 };
 
-const normalizarPortada = (raw: any): ConfigPortada => ({
-  ...PORTADA_DEFAULT,
-  ...(raw || {}),
-  logoSrc: typeof raw?.logoSrc === 'string' && raw.logoSrc.trim() ? raw.logoSrc : LOGO_SRC,
-  logoForma:
-    raw?.logoForma === 'redondeado' || raw?.logoForma === 'cuadrado' || raw?.logoForma === 'original' || raw?.logoForma === 'circulo'
-      ? raw.logoForma
-      : 'circulo',
-  colorPortadaInicio: raw?.colorPortadaInicio || PORTADA_DEFAULT.colorPortadaInicio,
-  colorPortadaFin: raw?.colorPortadaFin || PORTADA_DEFAULT.colorPortadaFin,
-  colorFondoPagina: raw?.colorFondoPagina || PORTADA_DEFAULT.colorFondoPagina,
-  colorTextoPagina: raw?.colorTextoPagina || PORTADA_DEFAULT.colorTextoPagina,
-  colorAcento: raw?.colorAcento || PORTADA_DEFAULT.colorAcento,
-  redesLayout: raw?.redesLayout === 'fila' || raw?.redesLayout === 'libre' || raw?.redesLayout === 'columna' ? raw.redesLayout : 'columna',
-  redesGap: typeof raw?.redesGap === 'number' ? raw.redesGap : 10,
-  redes: normalizarRedes(raw?.redes),
-  etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(raw?.etiquetasGrupos || {}) },
-  dinoGrandeSrc: typeof raw?.dinoGrandeSrc === 'string' ? raw.dinoGrandeSrc : '',
-  dinoChicoSrc: typeof raw?.dinoChicoSrc === 'string' ? raw.dinoChicoSrc : '',
-  dialogosDino: normalizarDialogosDino(raw?.dialogosDino),
-});
+const normalizarPortada = (raw: unknown): ConfigPortada => {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<ConfigPortada>;
+  return {
+    ...PORTADA_DEFAULT,
+    ...obj,
+    logoSrc: typeof obj.logoSrc === 'string' && obj.logoSrc.trim() ? obj.logoSrc : LOGO_SRC,
+    logoForma:
+      obj.logoForma === 'redondeado' || obj.logoForma === 'cuadrado' || obj.logoForma === 'original' || obj.logoForma === 'circulo'
+        ? obj.logoForma
+        : 'circulo',
+    colorPortadaInicio: obj.colorPortadaInicio || PORTADA_DEFAULT.colorPortadaInicio,
+    colorPortadaFin: obj.colorPortadaFin || PORTADA_DEFAULT.colorPortadaFin,
+    colorFondoPagina: obj.colorFondoPagina || PORTADA_DEFAULT.colorFondoPagina,
+    colorTextoPagina: obj.colorTextoPagina || PORTADA_DEFAULT.colorTextoPagina,
+    colorAcento: obj.colorAcento || PORTADA_DEFAULT.colorAcento,
+    redesLayout: obj.redesLayout === 'fila' || obj.redesLayout === 'libre' || obj.redesLayout === 'columna' ? obj.redesLayout : 'columna',
+    redesGap: typeof obj.redesGap === 'number' ? obj.redesGap : 10,
+    redes: normalizarRedes(obj.redes),
+    etiquetasGrupos: { ...ETIQUETAS_GRUPOS_DEFAULT, ...(obj.etiquetasGrupos || {}) },
+    dinoGrandeSrc: typeof obj.dinoGrandeSrc === 'string' ? obj.dinoGrandeSrc : '',
+    dinoChicoSrc: typeof obj.dinoChicoSrc === 'string' ? obj.dinoChicoSrc : '',
+    dialogosDino: normalizarDialogosDino(obj.dialogosDino),
+  };
+};
 
 const normalizarFotosEstilos = (raw: unknown): Record<string, FotosPorVista> => {
   if (!raw || typeof raw !== 'object') return {};
