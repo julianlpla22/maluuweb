@@ -14,6 +14,7 @@ type SiluetaBase = 'clasico' | 'oversize' | 'mujer' | 'baby' | 'nino';
 type AlineacionPortada = 'left' | 'center' | 'right';
 type FormaLogo = 'circulo' | 'redondeado' | 'cuadrado' | 'original';
 type LayoutRedes = 'columna' | 'fila' | 'libre';
+type TipoFondoPortada = 'gradiente' | 'color' | 'imagen' | 'video';
 
 interface Producto {
   id: string;
@@ -90,6 +91,8 @@ interface ConfigPortada {
   logoForma?: FormaLogo;
   logoX: number;
   logoY: number;
+  fondoTipo?: TipoFondoPortada;
+  fondoImagenUrl?: string;
   colorPortadaInicio?: string;
   colorPortadaFin?: string;
   colorFondoPagina?: string;
@@ -146,6 +149,8 @@ const PORTADA_DEFAULT: ConfigPortada = {
   logoForma: 'circulo',
   logoX: 0,
   logoY: 0,
+  fondoTipo: 'gradiente',
+  fondoImagenUrl: '',
   colorPortadaInicio: '#002b8e',
   colorPortadaFin: '#001f6b',
   colorFondoPagina: '#f1f5f9',
@@ -208,6 +213,11 @@ const normalizarPortada = (raw: unknown): ConfigPortada => {
       obj.logoForma === 'redondeado' || obj.logoForma === 'cuadrado' || obj.logoForma === 'original' || obj.logoForma === 'circulo'
         ? obj.logoForma
         : 'circulo',
+    fondoTipo:
+      obj.fondoTipo === 'color' || obj.fondoTipo === 'imagen' || obj.fondoTipo === 'video' || obj.fondoTipo === 'gradiente'
+        ? obj.fondoTipo
+        : 'gradiente',
+    fondoImagenUrl: typeof obj.fondoImagenUrl === 'string' ? obj.fondoImagenUrl : '',
     colorPortadaInicio: obj.colorPortadaInicio || PORTADA_DEFAULT.colorPortadaInicio,
     colorPortadaFin: obj.colorPortadaFin || PORTADA_DEFAULT.colorPortadaFin,
     colorFondoPagina: obj.colorFondoPagina || PORTADA_DEFAULT.colorFondoPagina,
@@ -564,6 +574,7 @@ export default function App() {
   const productosVisibles = productos.length > 0 ? productos : PRODUCTOS_DEMO;
   const productosFiltrados = useMemo(() => (categoriaActiva === 'Todos' ? productosVisibles : productosVisibles.filter((p) => p.categoria === categoriaActiva)), [categoriaActiva, productosVisibles]);
 
+  const fondoTipo: TipoFondoPortada = portada.fondoTipo || 'gradiente';
   const colorPortadaInicio = portada.colorPortadaInicio || '#002b8e';
   const colorPortadaFin = portada.colorPortadaFin || '#001f6b';
   const colorFondoPagina = portada.colorFondoPagina || '#f1f5f9';
@@ -703,9 +714,35 @@ export default function App() {
   };
 
   const renderRedesPortada = () => (
-    <div style={{ display: 'flex', flexDirection: redesLayout === 'fila' ? 'row' : 'column', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: redesGap, transform: `translate(${portada.redesX}px, ${portada.redesY}px)` }}>
+    <div
+      style={{
+        position: redesLayout === 'libre' ? 'relative' : 'static',
+        display: 'flex',
+        flexDirection: redesLayout === 'fila' ? 'row' : 'column',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: redesGap,
+        transform: `translate(${portada.redesX}px, ${portada.redesY}px)`,
+      }}
+    >
       {portada.redes.map((red) => (
-        <a key={red.id} href={red.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: '#fff', fontSize: 'clamp(18px, 2.4vw, 24px)', fontWeight: 900 }}>
+        <a
+          key={red.id}
+          href={red.url}
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            textDecoration: 'none',
+            color: '#fff',
+            fontSize: 'clamp(18px, 2.4vw, 24px)',
+            fontWeight: 900,
+            transform: redesLayout === 'libre' ? `translate(${red.x || 0}px, ${red.y || 0}px)` : undefined,
+          }}
+        >
           <span style={{ width: red.size || 42, height: red.size || 42, borderRadius: '50%', display: 'grid', placeItems: 'center', background: red.colorHex }}>
             {esUrlImagen(red.icono) ? <img src={red.icono} alt={red.label} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : red.icono}
           </span>
@@ -739,10 +776,166 @@ export default function App() {
               {mensajeAdmin && <div style={{ marginBottom: 12, color: '#fde047', fontWeight: 700 }}>{(subiendoFoto || guardando) ? '⏳ ' : ''}{mensajeAdmin}</div>}
 
               {adminTab === 'portada' && (
-                <form onSubmit={guardarPortadaCompleta} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
-                  <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título" style={inputDark} />
-                  <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo" style={inputDark} />
-                  <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4" style={inputDark} />
+                <form onSubmit={guardarPortadaCompleta} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 14 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                    <input value={portada.titulo} onChange={(e) => setPortada({ ...portada, titulo: e.target.value })} placeholder="Título" style={inputDark} />
+                    <input value={portada.subtitulo} onChange={(e) => setPortada({ ...portada, subtitulo: e.target.value })} placeholder="Subtítulo" style={inputDark} />
+                  </div>
+
+                  <div style={{ background: '#0f172a', padding: 12, borderRadius: 10, display: 'grid', gap: 10 }}>
+                    <strong style={{ fontSize: 14 }}>Fondo de portada</strong>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {(['gradiente', 'color', 'imagen', 'video'] as const).map((tipo) => (
+                        <button
+                          key={tipo}
+                          type="button"
+                          onClick={() => setPortada((p) => ({ ...p, fondoTipo: tipo }))}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 800, background: fondoTipo === tipo ? '#2563eb' : '#1e293b', color: '#fff' }}
+                        >
+                          {tipo === 'gradiente' ? 'Degradado' : tipo === 'color' ? 'Color sólido' : tipo === 'imagen' ? 'Imagen / fondo' : 'Video MP4'}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+                      <label style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                        Color principal
+                        <input type="color" value={colorPortadaInicio} onChange={(e) => setPortada({ ...portada, colorPortadaInicio: e.target.value })} style={{ width: '100%', height: 38 }} />
+                      </label>
+                      <label style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                        Color secundario
+                        <input type="color" value={colorPortadaFin} onChange={(e) => setPortada({ ...portada, colorPortadaFin: e.target.value })} style={{ width: '100%', height: 38 }} />
+                      </label>
+                      <label style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                        Fondo página
+                        <input type="color" value={colorFondoPagina} onChange={(e) => setPortada({ ...portada, colorFondoPagina: e.target.value })} style={{ width: '100%', height: 38 }} />
+                      </label>
+                      <label style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                        Texto página
+                        <input type="color" value={colorTextoPagina} onChange={(e) => setPortada({ ...portada, colorTextoPagina: e.target.value })} style={{ width: '100%', height: 38 }} />
+                      </label>
+                      <label style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                        Acento
+                        <input type="color" value={colorAcento} onChange={(e) => setPortada({ ...portada, colorAcento: e.target.value })} style={{ width: '100%', height: 38 }} />
+                      </label>
+                    </div>
+
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <input value={portada.fondoImagenUrl || ''} onChange={(e) => setPortada({ ...portada, fondoImagenUrl: e.target.value })} placeholder="URL imagen de fondo (o subí abajo)" style={inputDark} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (f) {
+                              const url = await subirArchivoBucket(f, 'portada-fondo');
+                              if (url) setPortada((p) => ({ ...p, fondoImagenUrl: url, fondoTipo: 'imagen' }));
+                            }
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                        {portada.fondoImagenUrl && (
+                          <img src={portada.fondoImagenUrl} alt="Fondo portada" style={{ height: 54, borderRadius: 8, objectFit: 'cover' }} />
+                        )}
+                      </div>
+                    </div>
+
+                    <input value={videoPortadaUrl} onChange={(e) => setVideoPortadaUrl(e.target.value)} placeholder="URL video MP4" style={inputDark} />
+                  </div>
+
+                  <div style={{ background: '#0f172a', padding: 12, borderRadius: 10, display: 'grid', gap: 10 }}>
+                    <strong style={{ fontSize: 14 }}>Logo y alineación</strong>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <select value={portada.alineacion} onChange={(e) => setPortada({ ...portada, alineacion: e.target.value as AlineacionPortada })} style={{ ...inputDark, width: 'auto' }}>
+                        <option value="left">Izquierda</option>
+                        <option value="center">Centro</option>
+                        <option value="right">Derecha</option>
+                      </select>
+                      <select value={logoFormaActual} onChange={(e) => setPortada({ ...portada, logoForma: e.target.value as FormaLogo })} style={{ ...inputDark, width: 'auto' }}>
+                        <option value="circulo">Círculo</option>
+                        <option value="redondeado">Redondeado</option>
+                        <option value="cuadrado">Cuadrado</option>
+                        <option value="original">Original</option>
+                      </select>
+                      <input type="number" value={portada.logoX} onChange={(e) => setPortada({ ...portada, logoX: Number(e.target.value) || 0 })} placeholder="Logo X" style={{ ...inputDark, width: 110 }} />
+                      <input type="number" value={portada.logoY} onChange={(e) => setPortada({ ...portada, logoY: Number(e.target.value) || 0 })} placeholder="Logo Y" style={{ ...inputDark, width: 110 }} />
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          const url = await subirArchivoBucket(f, 'logo-portada');
+                          if (url) setPortada((p) => ({ ...p, logoSrc: url }));
+                        }
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ background: '#0f172a', padding: 12, borderRadius: 10, display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <strong style={{ fontSize: 14 }}>Redes (WhatsApp, Instagram, Facebook)</strong>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <select value={redesLayout} onChange={(e) => setPortada({ ...portada, redesLayout: e.target.value as LayoutRedes })} style={{ ...inputDark, width: 'auto' }}>
+                          <option value="columna">Columna</option>
+                          <option value="fila">Fila</option>
+                          <option value="libre">Libre</option>
+                        </select>
+                        <input type="number" value={redesGap} onChange={(e) => setPortada({ ...portada, redesGap: Number(e.target.value) || 0 })} placeholder="Gap" style={{ ...inputDark, width: 90 }} />
+                        <input type="number" value={portada.redesX} onChange={(e) => setPortada({ ...portada, redesX: Number(e.target.value) || 0 })} placeholder="X" style={{ ...inputDark, width: 90 }} />
+                        <input type="number" value={portada.redesY} onChange={(e) => setPortada({ ...portada, redesY: Number(e.target.value) || 0 })} placeholder="Y" style={{ ...inputDark, width: 90 }} />
+                      </div>
+                    </div>
+
+                    {portada.redes.map((red, idx) => (
+                      <div key={red.id} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr 90px 80px auto', gap: 8, alignItems: 'center', background: '#1e293b', padding: 8, borderRadius: 8 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => {
+                              const next = [...portada.redes];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              setPortada({ ...portada, redes: next });
+                            }}
+                          >↑</button>
+                          <button
+                            type="button"
+                            disabled={idx === portada.redes.length - 1}
+                            onClick={() => {
+                              const next = [...portada.redes];
+                              [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                              setPortada({ ...portada, redes: next });
+                            }}
+                          >↓</button>
+                        </div>
+                        <input value={red.label} onChange={(e) => setPortada({ ...portada, redes: portada.redes.map((r, i) => i === idx ? { ...r, label: e.target.value } : r) })} placeholder="Texto" style={inputDark} />
+                        <input value={red.url} onChange={(e) => setPortada({ ...portada, redes: portada.redes.map((r, i) => i === idx ? { ...r, url: e.target.value } : r) })} placeholder="URL" style={inputDark} />
+                        <input value={red.icono} onChange={(e) => setPortada({ ...portada, redes: portada.redes.map((r, i) => i === idx ? { ...r, icono: e.target.value } : r) })} placeholder="Icono" style={inputDark} />
+                        <input type="color" value={red.colorHex} onChange={(e) => setPortada({ ...portada, redes: portada.redes.map((r, i) => i === idx ? { ...r, colorHex: e.target.value } : r) })} style={{ width: '100%', height: 36 }} />
+                        <label style={{ fontSize: 11, cursor: 'pointer', background: '#0f172a', padding: '6px 8px', borderRadius: 6 }}>
+                          Img
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (f) {
+                                const url = await subirArchivoBucket(f, `red-${red.id}`);
+                                if (url) setPortada((p) => ({ ...p, redes: p.redes.map((r, i) => i === idx ? { ...r, icono: url } : r) }));
+                              }
+                              e.currentTarget.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                     <div style={{ background: '#0f172a', padding: 10, borderRadius: 10, display: 'grid', gap: 6 }}>
                       <strong style={{ fontSize: 13 }}>Dinosaurio izquierdo</strong>
@@ -872,8 +1065,36 @@ export default function App() {
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', background: colorFondoPagina, color: colorTextoPagina, minHeight: '100vh' }}>
-      <header style={{ background: `linear-gradient(135deg, ${colorPortadaInicio} 0%, ${colorPortadaFin} 100%)`, color: '#fff', padding: '28px 16px 34px' }}>
-        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+      <header
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          background:
+            fondoTipo === 'color'
+              ? colorPortadaInicio
+              : `linear-gradient(135deg, ${colorPortadaInicio} 0%, ${colorPortadaFin} 100%)`,
+          color: '#fff',
+          padding: '28px 16px 34px',
+        }}
+      >
+        {fondoTipo === 'video' && videoPortadaUrl && (
+          <video
+            src={videoPortadaUrl}
+            autoPlay
+            muted
+            loop
+            playsInline
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.45, pointerEvents: 'none' }}
+          />
+        )}
+        {fondoTipo === 'imagen' && portada.fondoImagenUrl && (
+          <img
+            src={portada.fondoImagenUrl}
+            alt=""
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.45, pointerEvents: 'none' }}
+          />
+        )}
+        <div style={{ position: 'relative', maxWidth: 1120, margin: '0 auto' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: portada.alineacion === 'left' ? 'flex-start' : portada.alineacion === 'right' ? 'flex-end' : 'center', textAlign: portada.alineacion }}>
             <img src={logoActualSrc} alt="Malu personalizados" style={{ ...logoFormaStyle(logoFormaActual, 'clamp(160px, 22vw, 220px)'), transform: `translate(${portada.logoX}px, ${portada.logoY}px)` }} />
             <h1 style={{ margin: '12px 0 4px', fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 900 }}>{portada.titulo}</h1>
