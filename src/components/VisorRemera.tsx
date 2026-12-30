@@ -272,7 +272,6 @@ export default function VisorRemera({
   });
   const [toleranciaFondo, setToleranciaFondo] = useState(38);
   const [procesandoFondo, setProcesandoFondo] = useState(false);
-  const [exportandoRemera, setExportandoRemera] = useState(false);
   const [enviandoWa, setEnviandoWa] = useState(false);
   const [urlCollagePedido, setUrlCollagePedido] = useState('');
   const [linksOriginalesPedido, setLinksOriginalesPedido] = useState<string[]>([]);
@@ -329,8 +328,11 @@ export default function VisorRemera({
     const blobUrl = URL.createObjectURL(file);
     const img = await cargarImagenCanvas(blobUrl);
     const ratio = img && img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
-    const anchoInit = Math.min(maxAnchoEstampaCm, esManga ? 11 : 28);
-    const altoInit = Math.min(maxAltoEstampaCm, Math.max(6, Number((anchoInit * ratio).toFixed(1))));
+    const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
+    const maxAnchoVista = esMangaVista ? 16 : Math.max(14, torsoAnchoCm - 2);
+    const maxAltoVista = esMangaVista ? 16 : Math.max(16, torsoLargoCm - 6);
+    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 11 : 28);
+    const altoInit = Math.min(maxAltoVista, Math.max(6, Number((anchoInit * ratio).toFixed(1))));
     const nueva: CapaEstampa = {
       id: `capa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       titulo: file.name.replace(/\.[^.]+$/, ''),
@@ -338,7 +340,7 @@ export default function VisorRemera({
       anchoCm: anchoInit,
       altoCm: altoInit,
       posX: 0,
-      posY: esManga ? 0 : -4,
+      posY: esMangaVista ? 0 : -4,
       bloquearProporcion: true,
       ratioImg: ratio,
       archivoLocal: file,
@@ -353,7 +355,8 @@ export default function VisorRemera({
   useEffect(() => {
     if (!agregarEstampaTrigger || agregarEstampaTrigger.seq === ultimoSeqRef.current) return;
     ultimoSeqRef.current = agregarEstampaTrigger.seq;
-    const vista = agregarEstampaTrigger.vista || vistaActiva;
+    // Respeta la vista elegida en el visor (frente, espalda, manga-izq o manga-der)
+    const vista: VistaRemera = vistaActiva || agregarEstampaTrigger.vista || 'frente';
     const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
     const maxAnchoVista = esMangaVista ? 16 : Math.max(14, torsoAnchoCm - 2);
     const maxAltoVista = esMangaVista ? 16 : Math.max(16, torsoLargoCm - 6);
@@ -369,7 +372,6 @@ export default function VisorRemera({
       bloquearProporcion: true,
       ratioImg: 1,
     };
-    setVistaActiva(vista);
     setCapasPorVista((prev) => ({ ...prev, [vista]: [...(prev[vista] || []), nueva] }));
     setCapaActivaPorVista((prev) => ({ ...prev, [vista]: nueva.id }));
     setUrlCollagePedido('');
@@ -382,6 +384,37 @@ export default function VisorRemera({
       ...prev,
       [vistaActiva]: (prev[vistaActiva] || []).map((c) => (c.id === capaActiva.id ? { ...c, ...patch } : c)),
     }));
+    setUrlCollagePedido('');
+    setWaUrlLista('');
+  };
+
+  const moverCapaAVista = (capaId: string, destino: VistaRemera) => {
+    if (destino === vistaActiva) return;
+    setCapasPorVista((prev) => {
+      const origen = prev[vistaActiva] || [];
+      const capa = origen.find((c) => c.id === capaId);
+      if (!capa) return prev;
+      const esMangaDest = destino === 'manga-izq' || destino === 'manga-der';
+      const maxAnchoDest = esMangaDest ? 16 : Math.max(14, torsoAnchoCm - 2);
+      const maxAltoDest = esMangaDest ? 16 : Math.max(16, torsoLargoCm - 6);
+      const ajustada: CapaEstampa = {
+        ...capa,
+        anchoCm: Math.min(capa.anchoCm, maxAnchoDest),
+        altoCm: Math.min(capa.altoCm, maxAltoDest),
+      };
+      const restantes = origen.filter((c) => c.id !== capaId);
+      setCapaActivaPorVista((cur) => ({
+        ...cur,
+        [vistaActiva]: restantes[restantes.length - 1]?.id || '',
+        [destino]: capa.id,
+      }));
+      return {
+        ...prev,
+        [vistaActiva]: restantes,
+        [destino]: [...(prev[destino] || []), ajustada],
+      };
+    });
+    setVistaActiva(destino);
     setUrlCollagePedido('');
     setWaUrlLista('');
   };
@@ -463,7 +496,6 @@ export default function VisorRemera({
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
 
-    // Fondo neutro igual al visor (nunca teñido del color de la remera)
     const bgGrad = ctx.createRadialGradient(size * 0.5, areaH * 0.35, 20, size * 0.5, areaH * 0.5, size * 0.72);
     bgGrad.addColorStop(0, '#f8fafc');
     bgGrad.addColorStop(1, '#cbd5e1');
@@ -543,7 +575,6 @@ export default function VisorRemera({
       ctx.restore();
     }
 
-    // Área útil idéntica a la del visor y recortada para no desbordar la manga
     const clipW = esMangaVista ? remeraAnchoVistaPx * 0.72 : torsoAnchoVistaPx;
     const clipX = size / 2 - clipW / 2;
     const clipY = remY;
@@ -674,11 +705,6 @@ export default function VisorRemera({
         if (up) {
           collageUrl = up;
           setUrlCollagePedido(up);
-        } else {
-          const link = document.createElement('a');
-          link.download = `malu-pedido-${limpiarClave(varianteActual?.estilo || 'remera')}.png`;
-          link.href = col.dataUrl;
-          link.click();
         }
       }
 
@@ -847,10 +873,20 @@ export default function VisorRemera({
       {capasVistaActual.length > 0 && (
         <div style={{ display: 'grid', gap: 6, background: '#f8fafc', padding: 10, borderRadius: 10, border: '1px solid #e2e8f0' }}>
           {capasVistaActual.map((c, idx) => (
-            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, background: '#fff', padding: '5px 8px', borderRadius: 8 }}>
-              <button type="button" onClick={() => setCapaActivaPorVista((p) => ({ ...p, [vistaActiva]: c.id }))} style={{ flex: 1, textAlign: 'left', background: 'transparent', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
+            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, background: '#fff', padding: '5px 8px', borderRadius: 8, flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => setCapaActivaPorVista((p) => ({ ...p, [vistaActiva]: c.id }))} style={{ flex: 1, minWidth: 120, textAlign: 'left', background: 'transparent', border: 'none', fontWeight: 800, cursor: 'pointer' }}>
                 #{idx + 1} {c.titulo} {c.archivoLocal ? '(archivo cliente)' : ''}
               </button>
+              <select
+                value={vistaActiva}
+                onChange={(e) => moverCapaAVista(c.id, e.target.value as VistaRemera)}
+                style={{ fontSize: 11, borderRadius: 6, border: '1px solid #cbd5e1', padding: '2px 6px' }}
+                title="Cambiar vista de la estampa"
+              >
+                {VISTAS_REMERA.map((v) => (
+                  <option key={v.id} value={v.id}>{v.label}</option>
+                ))}
+              </select>
               <button type="button" onClick={() => moverCapaOrden(c.id, -1)}>↑</button>
               <button type="button" onClick={() => moverCapaOrden(c.id, 1)}>↓</button>
               <button type="button" onClick={() => eliminarCapa(c.id)} style={{ color: '#dc2626' }}>✕</button>
@@ -907,27 +943,6 @@ export default function VisorRemera({
         <span style={{ fontSize: 17, fontWeight: 900, color: colorAcento }}>A cotizar al enviar</span>
       </div>
       {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: colorAcento }}>{estadoPedido}</div>}
-
-      <button
-        type="button"
-        disabled={exportandoRemera}
-        onClick={async () => {
-          setExportandoRemera(true);
-          try {
-            const col = await generarCollage();
-            if (!col) return;
-            const link = document.createElement('a');
-            link.download = `malu-remera-completa-${limpiarClave(varianteActual?.estilo || 'remera')}.png`;
-            link.href = col.dataUrl;
-            link.click();
-          } finally {
-            setExportandoRemera(false);
-          }
-        }}
-        style={{ width: '100%', padding: 11, borderRadius: 12, border: `2px solid ${colorAcento}`, background: '#eff6ff', color: colorAcento, fontWeight: 900, cursor: 'pointer' }}
-      >
-        {exportandoRemera ? 'Generando PNG...' : 'Descargar remera completa (4 vistas PNG)'}
-      </button>
 
       <button type="button" disabled={enviandoWa} onClick={confirmarYEnviarWhatsApp} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
         {enviandoWa ? 'Subiendo imágenes y preparando WhatsApp...' : 'Confirmar por WhatsApp (a cotizar)'}
