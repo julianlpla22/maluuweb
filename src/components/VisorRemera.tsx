@@ -1,4 +1,4 @@
-import type React from 'react';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type VistaRemera = 'frente' | 'espalda' | 'manga-izq' | 'manga-der';
