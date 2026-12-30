@@ -437,6 +437,13 @@ export default function App() {
   const etiquetasGrupos = useMemo(() => ({ ...ETIQUETAS_GRUPOS_DEFAULT, ...(portada.etiquetasGrupos || {}) }), [portada.etiquetasGrupos]);
   const dialogosDino = useMemo(() => normalizarDialogosDino(portada.dialogosDino), [portada.dialogosDino]);
   const estilosDisponibles = useMemo(() => Array.from(new Set(variantes.map((v) => v.estilo))), [variantes]);
+
+  useEffect(() => {
+    if (estilosDisponibles.length > 0 && !estilosDisponibles.includes(estiloAdminFotos)) {
+      setEstiloAdminFotos(estilosDisponibles[0]);
+    }
+  }, [estilosDisponibles, estiloAdminFotos]);
+
   const subseccionesDelGrupo = useMemo(() => subsecciones.filter((s) => s.grupo === grupoFiltro), [subsecciones, grupoFiltro]);
   const estampasFiltradas = useMemo(() => estampas.filter((e) => e.tipo === grupoFiltro && (subseccionFiltro === 'Todas' || e.subseccion === subseccionFiltro)), [estampas, grupoFiltro, subseccionFiltro]);
   const promedioEstrellas = useMemo(() => (!resenas.length ? '5.0' : (resenas.reduce((a, r) => a + (Number(r.estrellas) || 5), 0) / resenas.length).toFixed(1)), [resenas]);
@@ -490,6 +497,31 @@ export default function App() {
     setMensajeAdmin('Estilos y talles guardados.');
   };
 
+  const borrarVariante = async (id: string) => {
+    if (!window.confirm('¿Eliminar este estilo/talle?')) return;
+    const next = variantes.filter((v) => v.id !== id);
+    await guardarVariantes(next);
+    if (editVarId === id) setEditVarId(null);
+  };
+
+  const limpiarDuplicadosVariantes = async () => {
+    const vistos = new Set<string>();
+    const unicas: VarianteRemeraVisor[] = [];
+    for (const v of variantes) {
+      const key = `${v.estilo.trim().toLowerCase()}|${v.talle.trim().toLowerCase()}|${v.silueta}|${v.ancho_cm}|${v.largo_cm}`;
+      if (vistos.has(key)) continue;
+      vistos.add(key);
+      unicas.push(v);
+    }
+    const removidos = variantes.length - unicas.length;
+    if (removidos <= 0) {
+      setMensajeAdmin('No había duplicados para limpiar.');
+      return;
+    }
+    await guardarVariantes(unicas);
+    setMensajeAdmin(`Se eliminaron ${removidos} duplicado(s).`);
+  };
+
   const guardarFotosEstilos = async (mapa: Record<string, FotosPorVista>) => {
     setFotosEstilos(mapa);
     await fetch(`${SUPABASE_URL}/rest/v1/config_estampas?id=eq.default`, { method: 'PATCH', headers: restHeaders, body: JSON.stringify({ fotos_estilos_json: mapa }) });
@@ -511,8 +543,9 @@ export default function App() {
       await guardarVariantes(variantes.map((v) => (v.id === editVarId ? { ...v, estilo: varEstilo.trim(), talle: varTalle.trim(), silueta: varSilueta, ancho_cm: Number(varAncho) || 54, largo_cm: Number(varLargo) || 72, precio_remera: Number(varPrecio) || 0 } : v)));
       setEditVarId(null); setVarTalle(''); return;
     }
+    const talleTrim = varTalle.trim();
     setVarTalle('');
-    await guardarVariantes([...variantes, { id: `var-${Date.now()}`, estilo: varEstilo.trim(), talle: varTalle.trim(), silueta: varSilueta, ancho_cm: Number(varAncho) || 54, largo_cm: Number(varLargo) || 72, precio_remera: Number(varPrecio) || 0 }]);
+    await guardarVariantes([...variantes, { id: `var-${Date.now()}`, estilo: varEstilo.trim(), talle: talleTrim, silueta: varSilueta, ancho_cm: Number(varAncho) || 54, largo_cm: Number(varLargo) || 72, precio_remera: Number(varPrecio) || 0 }]);
   };
 
   const guardarProducto = async (e: React.FormEvent) => {
@@ -632,19 +665,43 @@ export default function App() {
               )}
 
               {adminTab === 'estilos' && (
-                <div style={{ display: 'grid', gap: 14 }}>
-                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
-                    <select value={estiloAdminFotos} onChange={(e) => setEstiloAdminFotos(e.target.value)} style={{ ...inputDark, width: 'auto' }}>{estilosDisponibles.map((est) => <option key={est} value={est}>{est}</option>)}</select>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-                      {VISTAS_REMERA.map((v) => (
-                        <div key={v.id} style={{ background: '#0f172a', padding: 10, borderRadius: 10 }}>
-                          <strong>{v.label}</strong>
-                          <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, `remera-${estiloAdminFotos}-${v.id}`); if (url) await setFotoEstiloVista(estiloAdminFotos, v.id, url); } }} />
-                        </div>
-                      ))}
+                <div style={{ display: 'grid', gap: 18 }}>
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: 16 }}>1. Fotos base del visor (solo mockup)</h3>
+                        <div style={{ fontSize: 12, color: '#94a3b8' }}>Carga las 4 vistas del estilo seleccionado sin agregar talles ni duplicar nombres.</div>
+                      </div>
+                      <select value={estiloAdminFotos} onChange={(e) => setEstiloAdminFotos(e.target.value)} style={{ ...inputDark, width: 'auto', minWidth: 220 }}>
+                        {estilosDisponibles.map((est) => <option key={est} value={est}>{est}</option>)}
+                      </select>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                      {VISTAS_REMERA.map((v) => {
+                        const actualUrl = fotosEstilos[estiloAdminFotos]?.[v.id] || '';
+                        return (
+                          <div key={v.id} style={{ background: '#0f172a', padding: 10, borderRadius: 10, display: 'grid', gap: 8 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <strong>{v.label}</strong>
+                              {actualUrl && (
+                                <button type="button" onClick={() => setFotoEstiloVista(estiloAdminFotos, v.id, '')} style={{ ...btnRojo, padding: '3px 8px', fontSize: 11 }}>Quitar</button>
+                              )}
+                            </div>
+                            {actualUrl && (
+                              <img src={actualUrl} alt={`${estiloAdminFotos} ${v.label}`} style={{ width: '100%', height: 92, objectFit: 'contain', background: '#1e293b', borderRadius: 8 }} />
+                            )}
+                            <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const url = await subirArchivoBucket(f, `remera-${estiloAdminFotos}-${v.id}`); if (url) await setFotoEstiloVista(estiloAdminFotos, v.id, url); } e.currentTarget.value = ''; }} />
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
+
                   <form onSubmit={guardarOAgregarVariante} style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <h3 style={{ margin: 0, fontSize: 16 }}>{editVarId ? '2. Editar estilo / talle' : '2. Agregar estilo / talle nuevo'}</h3>
+                      {editVarId && <button type="button" onClick={() => { setEditVarId(null); setVarTalle(''); }} style={btnSecundario}>Cancelar edición</button>}
+                    </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
                       <input value={varEstilo} onChange={(e) => setVarEstilo(e.target.value)} placeholder="Estilo" style={inputDark} />
                       <input value={varTalle} onChange={(e) => setVarTalle(e.target.value)} placeholder="Talle" style={inputDark} />
@@ -653,8 +710,26 @@ export default function App() {
                       <input type="number" value={varLargo} onChange={(e) => setVarLargo(e.target.value)} placeholder="Largo cm" style={inputDark} />
                       <input type="number" value={varPrecio} onChange={(e) => setVarPrecio(e.target.value)} placeholder="Precio $" style={inputDark} />
                     </div>
-                    <button type="submit" style={btnVerde}>Agregar estilo / talle</button>
+                    <button type="submit" style={btnVerde}>{editVarId ? 'Guardar cambios del talle' : 'Agregar estilo / talle'}</button>
                   </form>
+
+                  <div style={{ background: '#1e293b', padding: 18, borderRadius: 14, display: 'grid', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <h3 style={{ margin: 0, fontSize: 16 }}>3. Estilos y talles guardados ({variantes.length})</h3>
+                      <button type="button" onClick={limpiarDuplicadosVariantes} style={btnSecundario}>Limpiar duplicados</button>
+                    </div>
+                    {variantes.map((v) => (
+                      <div key={v.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#0f172a', padding: '10px 12px', borderRadius: 10, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 13 }}>
+                          <strong>{v.estilo}</strong> · Talle <strong>{v.talle}</strong> · {v.ancho_cm}×{v.largo_cm} cm · {formatoARS(v.precio_remera || 0)}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" onClick={() => { setEditVarId(v.id); setVarEstilo(v.estilo); setVarTalle(v.talle); setVarSilueta(v.silueta); setVarAncho(String(v.ancho_cm)); setVarLargo(String(v.largo_cm)); setVarPrecio(String(v.precio_remera)); }} style={btnAzul}>Editar</button>
+                          <button type="button" onClick={() => borrarVariante(v.id)} style={btnRojo}>Borrar</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
