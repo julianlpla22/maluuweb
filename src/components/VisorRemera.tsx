@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type VistaRemera = 'frente' | 'espalda' | 'manga-izq' | 'manga-der';
@@ -358,14 +359,6 @@ export default function VisorRemera({
   const remeraLargoPx = esManga ? 250 : Math.round(torsoLargoCm * pxPorCm);
 
   const totalCapas = useMemo(() => Object.values(capasPorVista).reduce((acc, arr) => acc + arr.length, 0), [capasPorVista]);
-  const areaTotalCm2 = useMemo(() => {
-    let sum = 0;
-    for (const v of VISTAS_REMERA) {
-      for (const c of capasPorVista[v.id] || []) sum += Math.max(1, c.anchoCm) * Math.max(1, c.altoCm);
-    }
-    return sum;
-  }, [capasPorVista]);
-
   const fotoEstiloVistaActual = fotosEstilos[varianteActual?.estilo || '']?.[vistaActiva] || '';
 
   const subirStorage = async (blob: Blob, prefijo: string): Promise<string | null> => {
