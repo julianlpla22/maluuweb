@@ -14,9 +14,7 @@ export interface CapaEstampa {
   posY: number;
   bloquearProporcion: boolean;
   ratioImg: number;
-  /** URL pública si el cliente subió un archivo propio (para descargar/imprimir) */
   archivoPublicoUrl?: string;
-  /** Archivo original en memoria por si aún no se subió al bucket */
   archivoLocal?: File;
 }
 
@@ -34,6 +32,13 @@ export interface ColorRemeraVisor {
   id: string;
   nombre: string;
   hex: string;
+}
+
+export interface TriggerEstampaCatalogo {
+  seq: number;
+  vista: VistaRemera;
+  titulo: string;
+  imagenUrl: string;
 }
 
 export const VISTAS_REMERA: { id: VistaRemera; label: string }[] = [
@@ -56,6 +61,7 @@ interface VisorRemeraProps {
   supabaseKey: string;
   storageBucket: string;
   onPedidoGuardado?: () => Promise<void> | void;
+  agregarEstampaTrigger?: TriggerEstampaCatalogo | null;
 }
 
 const formatoARS = (n: number) =>
@@ -182,6 +188,7 @@ export default function VisorRemera({
   supabaseKey,
   storageBucket,
   onPedidoGuardado,
+  agregarEstampaTrigger,
 }: VisorRemeraProps) {
   const [vistaActiva, setVistaActiva] = useState<VistaRemera>('frente');
   const [capasPorVista, setCapasPorVista] = useState<Record<VistaRemera, CapaEstampa[]>>({
@@ -225,6 +232,7 @@ export default function VisorRemera({
   const [lupaPos, setLupaPos] = useState({ x: 50, y: 50, visible: false });
   const visorRef = useRef<HTMLDivElement | null>(null);
   const [visorBox, setVisorBox] = useState({ width: 440, height: 420 });
+  const ultimoSeqRef = useRef(0);
 
   useEffect(() => {
     const el = visorRef.current;
@@ -272,6 +280,31 @@ export default function VisorRemera({
     setUrlCollagePedido('');
     setLinksOriginalesPedido([]);
   };
+
+  useEffect(() => {
+    if (!agregarEstampaTrigger || agregarEstampaTrigger.seq === ultimoSeqRef.current) return;
+    ultimoSeqRef.current = agregarEstampaTrigger.seq;
+    const vista = agregarEstampaTrigger.vista || vistaActiva;
+    const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
+    const maxAnchoVista = esMangaVista ? 16 : Math.max(14, torsoAnchoCm - 2);
+    const maxAltoVista = esMangaVista ? 16 : Math.max(16, torsoLargoCm - 6);
+    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 11 : 28);
+    const nueva: CapaEstampa = {
+      id: `capa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      titulo: agregarEstampaTrigger.titulo,
+      imagenUrl: agregarEstampaTrigger.imagenUrl,
+      anchoCm: anchoInit,
+      altoCm: Math.min(maxAltoVista, anchoInit),
+      posX: 0,
+      posY: esMangaVista ? 0 : -4,
+      bloquearProporcion: true,
+      ratioImg: 1,
+    };
+    setVistaActiva(vista);
+    setCapasPorVista((prev) => ({ ...prev, [vista]: [...(prev[vista] || []), nueva] }));
+    setCapaActivaPorVista((prev) => ({ ...prev, [vista]: nueva.id }));
+    setUrlCollagePedido('');
+  }, [agregarEstampaTrigger, torsoAnchoCm, torsoLargoCm, vistaActiva]);
 
   const actualizarCapaActiva = (patch: Partial<CapaEstampa>) => {
     if (!capaActiva) return;
@@ -516,7 +549,6 @@ export default function VisorRemera({
       const originales = linksOriginalesPedido.length ? linksOriginalesPedido : await subirArchivosOriginalesClientes();
       setLinksOriginalesPedido(originales);
 
-      // Guardar pedido en Supabase con links de impresión
       const payload = {
         estampa_titulo: totalCapas > 0 ? `Remera completa (${totalCapas} capas)` : 'Remera sin estampa',
         grupo: 'Multivista',
