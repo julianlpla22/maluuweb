@@ -321,18 +321,18 @@ export default function VisorRemera({
   const torsoAnchoCm = Math.max(25, varianteActual?.ancho_cm || 54);
   const torsoLargoCm = Math.max(30, varianteActual?.largo_cm || 72);
   const esManga = vistaActiva === 'manga-izq' || vistaActiva === 'manga-der';
-  const maxAnchoEstampaCm = esManga ? 16 : Math.max(14, torsoAnchoCm - 2);
-  const maxAltoEstampaCm = esManga ? 16 : Math.max(16, torsoLargoCm - 6);
+  const maxAnchoEstampaCm = esManga ? 14 : Math.max(14, torsoAnchoCm - 2);
+  const maxAltoEstampaCm = esManga ? 14 : Math.max(16, torsoLargoCm - 6);
 
   const agregarCapaArchivo = async (vista: VistaRemera, file: File) => {
     const blobUrl = URL.createObjectURL(file);
     const img = await cargarImagenCanvas(blobUrl);
     const ratio = img && img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
     const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
-    const maxAnchoVista = esMangaVista ? 16 : Math.max(14, torsoAnchoCm - 2);
-    const maxAltoVista = esMangaVista ? 16 : Math.max(16, torsoLargoCm - 6);
-    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 11 : 28);
-    const altoInit = Math.min(maxAltoVista, Math.max(6, Number((anchoInit * ratio).toFixed(1))));
+    const maxAnchoVista = esMangaVista ? 14 : Math.max(14, torsoAnchoCm - 2);
+    const maxAltoVista = esMangaVista ? 14 : Math.max(16, torsoLargoCm - 6);
+    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 9.5 : 28);
+    const altoInit = Math.min(maxAltoVista, Math.max(5, Number((anchoInit * ratio).toFixed(1))));
     const nueva: CapaEstampa = {
       id: `capa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       titulo: file.name.replace(/\.[^.]+$/, ''),
@@ -355,12 +355,11 @@ export default function VisorRemera({
   useEffect(() => {
     if (!agregarEstampaTrigger || agregarEstampaTrigger.seq === ultimoSeqRef.current) return;
     ultimoSeqRef.current = agregarEstampaTrigger.seq;
-    // Respeta la vista elegida en el visor (frente, espalda, manga-izq o manga-der)
     const vista: VistaRemera = vistaActiva || agregarEstampaTrigger.vista || 'frente';
     const esMangaVista = vista === 'manga-izq' || vista === 'manga-der';
-    const maxAnchoVista = esMangaVista ? 16 : Math.max(14, torsoAnchoCm - 2);
-    const maxAltoVista = esMangaVista ? 16 : Math.max(16, torsoLargoCm - 6);
-    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 11 : 28);
+    const maxAnchoVista = esMangaVista ? 14 : Math.max(14, torsoAnchoCm - 2);
+    const maxAltoVista = esMangaVista ? 14 : Math.max(16, torsoLargoCm - 6);
+    const anchoInit = Math.min(maxAnchoVista, esMangaVista ? 9.5 : 28);
     const nueva: CapaEstampa = {
       id: `capa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       titulo: agregarEstampaTrigger.titulo,
@@ -395,12 +394,14 @@ export default function VisorRemera({
       const capa = origen.find((c) => c.id === capaId);
       if (!capa) return prev;
       const esMangaDest = destino === 'manga-izq' || destino === 'manga-der';
-      const maxAnchoDest = esMangaDest ? 16 : Math.max(14, torsoAnchoCm - 2);
-      const maxAltoDest = esMangaDest ? 16 : Math.max(16, torsoLargoCm - 6);
+      const maxAnchoDest = esMangaDest ? 14 : Math.max(14, torsoAnchoCm - 2);
+      const maxAltoDest = esMangaDest ? 14 : Math.max(16, torsoLargoCm - 6);
       const ajustada: CapaEstampa = {
         ...capa,
         anchoCm: Math.min(capa.anchoCm, maxAnchoDest),
         altoCm: Math.min(capa.altoCm, maxAltoDest),
+        posX: esMangaDest ? Math.max(-12, Math.min(12, capa.posX)) : capa.posX,
+        posY: esMangaDest ? Math.max(-12, Math.min(12, capa.posY)) : capa.posY,
       };
       const restantes = origen.filter((c) => c.id !== capaId);
       setCapaActivaPorVista((cur) => ({
@@ -461,6 +462,8 @@ export default function VisorRemera({
   const torsoAnchoPx = Math.round(torsoAnchoCm * pxPorCm);
   const remeraAnchoPx = esManga ? Math.min(300, Math.max(210, visorBox.width - 80)) : Math.round(torsoAnchoPx * factorMangaTotal);
   const remeraLargoPx = esManga ? 250 : Math.round(torsoLargoCm * pxPorCm);
+  const areaEstampaAnchoPx = esManga ? remeraAnchoPx * 0.56 : torsoAnchoPx;
+  const areaEstampaAltoPx = esManga ? remeraLargoPx * 0.62 : remeraLargoPx;
 
   const totalCapas = useMemo(() => Object.values(capasPorVista).reduce((acc, arr) => acc + arr.length, 0), [capasPorVista]);
   const fotoEstiloVistaActual = fotosEstilos[varianteActual?.estilo || '']?.[vistaActiva] || '';
@@ -575,10 +578,10 @@ export default function VisorRemera({
       ctx.restore();
     }
 
-    const clipW = esMangaVista ? remeraAnchoVistaPx * 0.72 : torsoAnchoVistaPx;
+    const clipW = esMangaVista ? remeraAnchoVistaPx * 0.56 : torsoAnchoVistaPx;
+    const clipH = esMangaVista ? remeraLargoVistaPx * 0.62 : remeraLargoVistaPx;
     const clipX = size / 2 - clipW / 2;
-    const clipY = remY;
-    const clipH = remeraLargoVistaPx;
+    const clipY = remY + (remeraLargoVistaPx - clipH) / 2;
 
     ctx.save();
     ctx.beginPath();
@@ -588,10 +591,11 @@ export default function VisorRemera({
     for (const capa of capasPorVista[vista] || []) {
       const img = await cargarImagenCanvas(capa.imagenUrl);
       if (!img) continue;
-      const estW = Math.max(8, capa.anchoCm * pxPorCmVista);
-      const estH = Math.max(8, capa.altoCm * pxPorCmVista);
-      const offX = (capa.posX / 25) * Math.max(0, (torsoAnchoVistaPx - estW) * 0.48);
-      const offY = (capa.posY / 25) * Math.max(0, (remeraLargoVistaPx - estH) * 0.34);
+      const escalaManga = esMangaVista ? 0.68 : 1;
+      const estW = Math.min(clipW * 0.96, Math.max(8, capa.anchoCm * pxPorCmVista * escalaManga));
+      const estH = Math.min(clipH * 0.96, Math.max(8, capa.altoCm * pxPorCmVista * escalaManga));
+      const offX = (capa.posX / 25) * Math.max(0, (clipW - estW) * 0.45);
+      const offY = (capa.posY / 25) * Math.max(0, (clipH - estH) * 0.34);
 
       const drawX = size / 2 + offX - estW / 2;
       const drawY = remY + remeraLargoVistaPx / 2 + offY - estH / 2;
@@ -694,9 +698,8 @@ export default function VisorRemera({
   };
 
   const confirmarYEnviarWhatsApp = async () => {
-    const popup = window.open('', '_blank', 'noopener,noreferrer');
     setEnviandoWa(true);
-    setEstadoPedido('Subiendo vista previa y preparando WhatsApp...');
+    setEstadoPedido('Subiendo imagen...');
     try {
       let collageUrl = urlCollagePedido;
       const col = await generarCollage();
@@ -743,12 +746,11 @@ export default function VisorRemera({
       const urlWa = `https://wa.me/${whatsappNumero}?text=${encodeURIComponent(msg)}`;
       setWaUrlLista(urlWa);
 
-      if (popup && !popup.closed) {
-        popup.location.href = urlWa;
-      } else {
-        window.location.assign(urlWa);
+      const opened = window.open(urlWa, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        window.location.href = urlWa;
       }
-      setEstadoPedido('Pedido enviado para cotizar. Si WhatsApp no abrió sola, usá el enlace de abajo.');
+      setEstadoPedido('Pedido listo. Si WhatsApp no se abrió sola, tocá el enlace de abajo.');
     } finally {
       setEnviandoWa(false);
     }
@@ -836,12 +838,24 @@ export default function VisorRemera({
             <SiluetaRemera vista={vistaActiva} silueta={varianteActual?.silueta || 'clasico'} colorHex={colorActual?.hex || '#111827'} anchoCm={torsoAnchoCm} largoCm={torsoLargoCm} />
           )}
 
-          <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', transform: 'translateX(-50%)', width: `${esManga ? remeraAnchoPx * 0.72 : torsoAnchoPx}px`, pointerEvents: 'none' }}>
+          <div
+            style={{
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, -50%)',
+              width: `${areaEstampaAnchoPx}px`,
+              height: `${areaEstampaAltoPx}px`,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+            }}
+          >
             {capasVistaActual.map((capa) => {
-              const estAnchoPx = Math.round(capa.anchoCm * pxPorCm);
-              const estAltoPx = Math.round(capa.altoCm * pxPorCm);
-              const offX = (capa.posX / 25) * Math.max(0, (torsoAnchoPx - estAnchoPx) * 0.48);
-              const offY = (capa.posY / 25) * Math.max(0, (remeraLargoPx - estAltoPx) * 0.34);
+              const escalaManga = esManga ? 0.68 : 1;
+              const estAnchoPx = Math.min(areaEstampaAnchoPx * 0.96, Math.max(8, Math.round(capa.anchoCm * pxPorCm * escalaManga)));
+              const estAltoPx = Math.min(areaEstampaAltoPx * 0.96, Math.max(8, Math.round(capa.altoCm * pxPorCm * escalaManga)));
+              const offX = (capa.posX / 25) * Math.max(0, (areaEstampaAnchoPx - estAnchoPx) * 0.45);
+              const offY = (capa.posY / 25) * Math.max(0, (areaEstampaAltoPx - estAltoPx) * 0.34);
               return (
                 <img
                   key={capa.id}
@@ -897,8 +911,8 @@ export default function VisorRemera({
 
       {capaActiva && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: 11, fontWeight: 700 }}>
-          <label>Ancho ({capaActiva.anchoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAnchoEstampaCm} step={0.5} value={capaActiva.anchoCm} onChange={(e) => { const v = Number(e.target.value); actualizarCapaActiva({ anchoCm: v, altoCm: capaActiva.bloquearProporcion ? Number(Math.min(maxAltoEstampaCm, Math.max(5, v * capaActiva.ratioImg)).toFixed(1)) : capaActiva.altoCm }); }} style={{ width: '100%' }} /></label>
-          <label>Largo ({capaActiva.altoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAltoEstampaCm} step={0.5} value={capaActiva.altoCm} onChange={(e) => actualizarCapaActiva({ altoCm: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+          <label>Ancho ({capaActiva.anchoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAnchoEstampaCm} step={0.5} value={Math.min(maxAnchoEstampaCm, capaActiva.anchoCm)} onChange={(e) => { const v = Number(e.target.value); actualizarCapaActiva({ anchoCm: v, altoCm: capaActiva.bloquearProporcion ? Number(Math.min(maxAltoEstampaCm, Math.max(5, v * capaActiva.ratioImg)).toFixed(1)) : capaActiva.altoCm }); }} style={{ width: '100%' }} /></label>
+          <label>Largo ({capaActiva.altoCm.toFixed(1)} cm)<input type="range" min={5} max={maxAltoEstampaCm} step={0.5} value={Math.min(maxAltoEstampaCm, capaActiva.altoCm)} onChange={(e) => actualizarCapaActiva({ altoCm: Number(e.target.value) })} style={{ width: '100%' }} /></label>
           <label>Mover X ({capaActiva.posX}%)<input type="range" min={-25} max={25} value={capaActiva.posX} onChange={(e) => actualizarCapaActiva({ posX: Number(e.target.value) })} style={{ width: '100%' }} /></label>
           <label>Mover Y ({capaActiva.posY}%)<input type="range" min={-25} max={25} value={capaActiva.posY} onChange={(e) => actualizarCapaActiva({ posY: Number(e.target.value) })} style={{ width: '100%' }} /></label>
         </div>
@@ -945,12 +959,12 @@ export default function VisorRemera({
       {estadoPedido && <div style={{ fontSize: 13, fontWeight: 700, color: colorAcento }}>{estadoPedido}</div>}
 
       <button type="button" disabled={enviandoWa} onClick={confirmarYEnviarWhatsApp} style={{ width: '100%', padding: 12, borderRadius: 12, border: 'none', background: '#22c55e', color: '#052e16', fontWeight: 900, cursor: 'pointer' }}>
-        {enviandoWa ? 'Subiendo imágenes y preparando WhatsApp...' : 'Confirmar por WhatsApp (a cotizar)'}
+        {enviandoWa ? 'Subiendo imagen...' : 'Confirmar por WhatsApp (a cotizar)'}
       </button>
 
       {waUrlLista && (
-        <a href={waUrlLista} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', fontSize: 12, fontWeight: 800, color: colorAcento }}>
-          Si no se abrió WhatsApp, tocá acá para enviar el pedido
+        <a href={waUrlLista} target="_blank" rel="noopener noreferrer" style={{ display: 'block', textAlign: 'center', fontSize: 12, fontWeight: 800, color: colorAcento }}>
+          Abrir WhatsApp con el pedido listo
         </a>
       )}
     </aside>
