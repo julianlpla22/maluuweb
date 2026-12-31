@@ -581,7 +581,8 @@ export default function VisorRemera({
     const clipW = esMangaVista ? remeraAnchoVistaPx * 0.56 : torsoAnchoVistaPx;
     const clipH = esMangaVista ? remeraLargoVistaPx * 0.62 : remeraLargoVistaPx;
     const clipX = size / 2 - clipW / 2;
-    const clipY = remY + (remeraLargoVistaPx - clipH) / 2;
+    const mangaOffsetY = esMangaVista ? remeraLargoVistaPx * 0.08 : 0;
+    const clipY = remY + (remeraLargoVistaPx - clipH) / 2 + mangaOffsetY;
 
     ctx.save();
     ctx.beginPath();
@@ -598,7 +599,7 @@ export default function VisorRemera({
       const offY = (capa.posY / 25) * Math.max(0, (clipH - estH) * 0.34);
 
       const drawX = size / 2 + offX - estW / 2;
-      const drawY = remY + remeraLargoVistaPx / 2 + offY - estH / 2;
+      const drawY = remY + remeraLargoVistaPx / 2 + mangaOffsetY + offY - estH / 2;
 
       if (capa.bloquearProporcion) {
         const imgRatio = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
