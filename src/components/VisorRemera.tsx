@@ -581,7 +581,7 @@ export default function VisorRemera({
     const clipW = esMangaVista ? remeraAnchoVistaPx * 0.56 : torsoAnchoVistaPx;
     const clipH = esMangaVista ? remeraLargoVistaPx * 0.62 : remeraLargoVistaPx;
     const clipX = size / 2 - clipW / 2;
-    const mangaOffsetY = esMangaVista ? remeraLargoVistaPx * 0.08 : 0;
+    const mangaOffsetY = esMangaVista ? remeraLargoVistaPx * 0.04 : 0;
     const clipY = remY + (remeraLargoVistaPx - clipH) / 2 + mangaOffsetY;
 
     ctx.save();
