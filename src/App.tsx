@@ -462,6 +462,7 @@ export default function App() {
   const [categoriaActiva, setCategoriaActiva] = useState<Categoria>('Todos');
   const [audioActivo, setAudioActivo] = useState(false);
   const [modoVoz, setModoVoz] = useState<'auto' | 'solo-musica'>('solo-musica');
+  const [esMobile, setEsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 860 : false));
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [estampas, setEstampas] = useState<Estampa[]>([]);
@@ -523,6 +524,12 @@ export default function App() {
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensajeAdmin, setMensajeAdmin] = useState('');
+
+  useEffect(() => {
+    const onResize = () => setEsMobile(window.innerWidth < 860);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const cargarTodo = async () => {
     setCargando(true);
@@ -731,7 +738,7 @@ export default function App() {
           key={red.id}
           href={red.url}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -1145,7 +1152,7 @@ export default function App() {
                         <p style={{ margin: '0 0 8px', fontSize: 13, color: '#475569', flex: 1, display: expandida ? 'block' : '-webkit-box', WebkitLineClamp: expandida ? undefined : 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{prod.descripcion}</p>
                         {(prod.descripcion || '').length > 130 && <button type="button" onClick={() => setDescExpandidaIds((p) => ({ ...p, [prod.id]: !p[prod.id] }))} style={{ alignSelf: 'flex-start', background: 'transparent', border: 'none', padding: '0 0 10px', color: colorAcento, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{expandida ? 'Ver menos' : 'Ver descripción completa'}</button>}
                         {prod.precio && <div style={{ fontSize: 19, fontWeight: 900, color: colorAcento, marginBottom: 10 }}>{prod.precio}</div>}
-                        <a href={waLink(`Hola MA LU! Consulto por ${prod.nombre}.`)} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', padding: 10, borderRadius: 10, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900, fontSize: 13 }}>Consultar por WhatsApp</a>
+                        <a href={waLink(`Hola MA LU! Consulto por ${prod.nombre}.`)} target="_blank" rel="noopener noreferrer" style={{ display: 'block', textAlign: 'center', padding: 10, borderRadius: 10, background: '#22c55e', color: '#052e16', textDecoration: 'none', fontWeight: 900, fontSize: 13 }}>Consultar por WhatsApp</a>
                       </div>
                     </article>
                   );
@@ -1154,8 +1161,25 @@ export default function App() {
             )}
           </>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 22, alignItems: 'start' }}>
-            <div>
+          <div style={{ display: 'flex', flexDirection: esMobile ? 'column' : 'row', gap: 22, alignItems: 'flex-start' }}>
+            <div style={{ flex: '1 1 420px', width: '100%', order: esMobile ? 1 : 2 }}>
+              <VisorRemera
+                colorAcento={colorAcento}
+                variantes={variantes}
+                colores={colores}
+                fotosEstilos={fotosEstilos}
+                guiaTallesUrl={guiaTallesUrl}
+                whatsappNumero={WHATSAPP_NUMERO}
+                mailWebhookUrl={mailWebhookUrl}
+                supabaseUrl={SUPABASE_URL}
+                supabaseKey={SUPABASE_KEY}
+                storageBucket={STORAGE_BUCKET}
+                onPedidoGuardado={cargarTodo}
+                agregarEstampaTrigger={agregarEstampaTrigger}
+              />
+            </div>
+
+            <div style={{ flex: '1 1 360px', width: '100%', order: esMobile ? 2 : 1 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                 {(['Semitono', 'Entera'] as const).map((g) => <button key={g} type="button" onClick={() => { setGrupoFiltro(g); setSubseccionFiltro('Todas'); }} style={{ padding: '9px 18px', borderRadius: 999, border: `2px solid ${colorAcento}`, background: grupoFiltro === g ? colorAcento : '#fff', color: grupoFiltro === g ? '#fff' : colorAcento, fontWeight: 900, cursor: 'pointer' }}>{etiquetasGrupos[g]}</button>)}
               </div>
@@ -1175,21 +1199,6 @@ export default function App() {
                 ))}
               </div>
             </div>
-
-            <VisorRemera
-              colorAcento={colorAcento}
-              variantes={variantes}
-              colores={colores}
-              fotosEstilos={fotosEstilos}
-              guiaTallesUrl={guiaTallesUrl}
-              whatsappNumero={WHATSAPP_NUMERO}
-              mailWebhookUrl={mailWebhookUrl}
-              supabaseUrl={SUPABASE_URL}
-              supabaseKey={SUPABASE_KEY}
-              storageBucket={STORAGE_BUCKET}
-              onPedidoGuardado={cargarTodo}
-              agregarEstampaTrigger={agregarEstampaTrigger}
-            />
           </div>
         )}
 
@@ -1237,7 +1246,7 @@ export default function App() {
         <div style={{ fontWeight: 900, color: '#fff' }}>MA LU · Indumentaria personalizada</div>
         <div style={{ margin: '6px 0 12px' }}>Galería Panamericana · Calle 8 N° 774 · La Plata</div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-          <a href={MAPS_URL} target="_blank" rel="noreferrer" style={{ padding: '8px 14px', borderRadius: 8, background: '#fff', color: colorAcento, textDecoration: 'none', fontWeight: 800, fontSize: 13 }}>Google Maps</a>
+          <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" style={{ padding: '8px 14px', borderRadius: 8, background: '#fff', color: colorAcento, textDecoration: 'none', fontWeight: 800, fontSize: 13 }}>Google Maps</a>
           <button type="button" onClick={() => setMostrarAdmin(true)} style={{ padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Admin</button>
         </div>
       </footer>
